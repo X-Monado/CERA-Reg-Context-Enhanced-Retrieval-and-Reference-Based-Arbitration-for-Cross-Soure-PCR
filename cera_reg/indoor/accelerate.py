@@ -23,7 +23,7 @@ def library():
     return lib
 
 
-def dot_table(src, dst):
+def dot_table(src, dst, *, on_device=False):
     assert src.is_cuda and src.device == dst.device and src.dtype == dst.dtype == torch.float32
     assert src.shape[1] == dst.shape[1] == 512 and src.is_contiguous() and dst.is_contiguous()
     with torch.cuda.device(dst.device):
@@ -38,7 +38,7 @@ def dot_table(src, dst):
         )
         if status:
             raise RuntimeError(f"csr_dots CUDA status {status}. Rebuild scripts/build_indoor.sh.")
-        return out.cpu().numpy()
+        return out if on_device else out.cpu().numpy()
 
 
 def nearest(moved, target, tree):
@@ -291,6 +291,10 @@ def dense_neighbors(reference, aligned, k, radius):
 
     n = len(aligned)
     k = min(n, k)
+    from .radius_topk import neighbors
+    result = neighbors(reference, aligned, k, radius)
+    if result is not None:
+        return result
     if (
         not reference.is_cuda
         or library() is None

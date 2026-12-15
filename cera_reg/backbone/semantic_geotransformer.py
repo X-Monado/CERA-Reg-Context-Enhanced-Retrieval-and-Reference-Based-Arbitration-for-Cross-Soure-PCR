@@ -120,9 +120,12 @@ class SemanticGeometricTransformer(nn.Module):
 
     def forward(self, ref_points, src_points, ref_feats, src_feats,
                 ref_semantic_feats=None, src_semantic_feats=None,
-                ref_masks=None, src_masks=None):
-        ref_embeddings = self.embedding(ref_points)
-        src_embeddings = self.embedding(src_points)
+                ref_masks=None, src_masks=None, *, geometry=None):
+        if geometry is None:
+            ref_embeddings = self.embedding(ref_points)
+            src_embeddings = self.embedding(src_points)
+        else:
+            ref_embeddings, src_embeddings = geometry.embed(self.embedding, ref_points, src_points)
 
         ref_feats = self.in_proj(ref_feats)
         src_feats = self.in_proj(src_feats)

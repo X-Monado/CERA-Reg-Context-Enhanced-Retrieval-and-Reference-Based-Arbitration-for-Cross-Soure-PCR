@@ -3,8 +3,6 @@ from typing import Dict, Optional
 
 import numpy as np
 import torch.utils.data
-import open3d as o3d
-from IPython import embed
 
 from geotransformer.utils.common import load_pickle
 from geotransformer.utils.pointcloud import random_sample_transform, apply_transform, inverse_transform, regularize_normals

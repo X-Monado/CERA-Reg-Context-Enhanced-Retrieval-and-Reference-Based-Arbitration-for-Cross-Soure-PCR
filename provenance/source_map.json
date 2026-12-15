@@ -1,0 +1,789 @@
+{
+  "version": "2.6.0rc1",
+  "files": [
+    {
+      "file": ".gitignore",
+      "sha256": "23d6ed5249ca366177db5c646916f1337dec9480bb881f81d60a42672652145a"
+    },
+    {
+      "file": "LICENSE",
+      "sha256": "564ae16f28676276df1e4489b4db3bee306ae89ece9c96a3344c4c9cccf68138"
+    },
+    {
+      "file": "README.md",
+      "sha256": "5c27821ebfce1e2230b34a5f1cd3adb5f16b09ef07d2859088cee2da0d7c2139"
+    },
+    {
+      "file": "RELEASE.md",
+      "sha256": "c062bf1f28a377d9838ed9af349b783f94ef5a5e76fa790ece57639802393846"
+    },
+    {
+      "file": "cera_reg/__init__.py",
+      "sha256": "3795cc1cf403dfa83b91b6c298f1d5df8acff4b0a1c9ebf4d4277aea15332848"
+    },
+    {
+      "file": "cera_reg/arbitration.py",
+      "sha256": "d1acfc7a84f87d4909322c1ec071fb84cd01a274c901418022f5911890e6103b"
+    },
+    {
+      "file": "cera_reg/assets.py",
+      "sha256": "2d18c32bf7f2857de1d88edc2f6b52f7d443a9e0c197b5ffc6f21a6a7c396134"
+    },
+    {
+      "file": "cera_reg/backbone/__init__.py",
+      "sha256": "be3b20735c1ac823e226c5766f9846ed9afc7769a4ec2b6bc831478fe84d2384"
+    },
+    {
+      "file": "cera_reg/backbone/config.py",
+      "sha256": "af0b388f16cabf7770de173bde424d53bb71f6cbf214c0ee6dea06220be77cf8"
+    },
+    {
+      "file": "cera_reg/backbone/da_kpconv.py",
+      "sha256": "ac61338fc4f66121a4ca778705be63c2b437ed988c263e59580daff01254be09"
+    },
+    {
+      "file": "cera_reg/backbone/data_adaptive.py",
+      "sha256": "b7b9e955d4bd397e315cfc237fdb566e93abcce78092b00e54d33455901174a2"
+    },
+    {
+      "file": "cera_reg/backbone/dataset.py",
+      "sha256": "843e79cb3eabcc23dfc0c60dab82bd797dbae9159d032d08ff0d40822f9e7a7e"
+    },
+    {
+      "file": "cera_reg/backbone/dataset_3dcsr.py",
+      "sha256": "4d40e17bfc70e7cdb7b3333ee3a0211f6d51969ef2a8502a7236b55a1a407a91"
+    },
+    {
+      "file": "cera_reg/backbone/dense_batch.py",
+      "sha256": "2672a008994890f78c232e04d3aeb38e72965dfbff830856bacd6df49fcf5f73"
+    },
+    {
+      "file": "cera_reg/backbone/dre_backbone.py",
+      "sha256": "ca3aa92a05e002087b7225c9419eab04d0fb795fdd259b35a8584ddf393060ad"
+    },
+    {
+      "file": "cera_reg/backbone/early_global_matching.py",
+      "sha256": "d720547e5dd83c75ffd6e24ea04b5e57a95fae662c706bf8c38c87d63e241ec1"
+    },
+    {
+      "file": "cera_reg/backbone/evidence_matching.py",
+      "sha256": "4e28f1adcd30058a22f805f04341a7ff0557eb9d3b2c07f65cb749480f61ff78"
+    },
+    {
+      "file": "cera_reg/backbone/fine_global_prior.py",
+      "sha256": "6c4e89514e4d41005edd40b93e7dfb16788480f97bba2e014fc03a3b084fb68f"
+    },
+    {
+      "file": "cera_reg/backbone/fine_prior_admission.py",
+      "sha256": "48ee9fc895205424ec34ef4dc4aeb80430330220f878a18d1e605836b35840fc"
+    },
+    {
+      "file": "cera_reg/backbone/loss.py",
+      "sha256": "92e024682c9e5c7cc28f7319a614953827de3a8df5469ca05919c98baecc8db8"
+    },
+    {
+      "file": "cera_reg/backbone/model.py",
+      "sha256": "c85c69612dd1fd83eac1fd7580700b1e954705983eec127c8550fd3ae99819d8"
+    },
+    {
+      "file": "cera_reg/backbone/otm_matching.py",
+      "sha256": "0a62f0a05373836440b421af3556079547d525987656ab67b2198ceaad13e560"
+    },
+    {
+      "file": "cera_reg/backbone/retrieval_supervision.py",
+      "sha256": "d2059d9baa051502a2107c6a1a4c3e9818a55c2cccaf1bce9e892d1badf78118"
+    },
+    {
+      "file": "cera_reg/backbone/seed_fits.py",
+      "sha256": "b43931e7d3f857953ef30e6147b21cd86d358d65e1778183f69707f3fe829dcd"
+    },
+    {
+      "file": "cera_reg/backbone/semantic_geotransformer.py",
+      "sha256": "df9d953e40a37fa5a414074e3c6c4288a89189403be2b008fc32872c06e4dd16"
+    },
+    {
+      "file": "cera_reg/backbone/structure_features.py",
+      "sha256": "91202ea97c0830567a3cdb86cdc72289c46acc1744aa37b3ef0c8d9c8ffc291d"
+    },
+    {
+      "file": "cera_reg/candidates.py",
+      "sha256": "8d2ba87969cdf579d27e95eaef6e6740a37315af5ee668b8dd439046d33c6aa6"
+    },
+    {
+      "file": "cera_reg/data.py",
+      "sha256": "e705fc844dcf350b2bae7600c0d3dea4ea3b9c34608dc9178c2b8680e75c55de"
+    },
+    {
+      "file": "cera_reg/evidence.py",
+      "sha256": "0070785a96bf79d0261fe126f2dd39a72a4ceddb1364ceb59ec61d9f96764ea8"
+    },
+    {
+      "file": "cera_reg/group_fit.py",
+      "sha256": "025dd0e8728363333f03b1888f3a9b671c393926525f21becd909ab8d06c41a6"
+    },
+    {
+      "file": "cera_reg/indoor/__init__.py",
+      "sha256": "a59eef8cbdaff96140a8fe36dd270b6c1d4fa98e83924e8f3e56558a0cba43a3"
+    },
+    {
+      "file": "cera_reg/indoor/accelerate.py",
+      "sha256": "71fa6321d29beed6b517776d026e2fcd6c028a12bd37be730d6592332c6a8b1d"
+    },
+    {
+      "file": "cera_reg/indoor/evidence.py",
+      "sha256": "19c3e7777843b2461446813b3ca13d7f63bcdea630015d8e633cd752810e85dc"
+    },
+    {
+      "file": "cera_reg/indoor/geometry.py",
+      "sha256": "8fce52624e3018d5a95c12220e5519b4135bfeb5d1fd7c61269905689445cc0b"
+    },
+    {
+      "file": "cera_reg/indoor/ordered.py",
+      "sha256": "a1caf13d6890913978398b1c93e8fda2c819a737848ee91ebf77521c8916992e"
+    },
+    {
+      "file": "cera_reg/indoor/pipeline.py",
+      "sha256": "d4e4c388a63e0410901076983dd1f06412e9bb0ea39f1951e406bdbdb4e0263d"
+    },
+    {
+      "file": "cera_reg/indoor/plane_consensus.py",
+      "sha256": "2d36a6faeb25972264478309aa9487720318802e82930540d7c245dd98b5ec1e"
+    },
+    {
+      "file": "cera_reg/indoor/radius_topk.py",
+      "sha256": "0af698114cc87613da567b33ba544132f64ed3c5b4761368de1ca41d5605cc7b"
+    },
+    {
+      "file": "cera_reg/indoor/reuse.py",
+      "sha256": "68e0a4cb78f6d1ee4590719562146b45a2f8bd66505051f08a16a50787a16471"
+    },
+    {
+      "file": "cera_reg/indoor/spectral.py",
+      "sha256": "82345d1b9b283c8f88da696eed0f3576ea6d17e87493357062462d25a70dfb98"
+    },
+    {
+      "file": "cera_reg/indoor/surface_rank.py",
+      "sha256": "8f7864291c40fd2c1d4979299f1f24abd1cc483005610921ba17159bad1b5abe"
+    },
+    {
+      "file": "cera_reg/input_protocol.py",
+      "sha256": "ea4a321fbe7023ad6621ea46e6ea13cd39918a7bbbf528de526c55f375040f8b"
+    },
+    {
+      "file": "cera_reg/low_memory.py",
+      "sha256": "b2888512c99e587a518823891b2e8c51969e244aa3c28101e61bda92a2747f39"
+    },
+    {
+      "file": "cera_reg/matching.py",
+      "sha256": "9dc56ac3e84e103b37157c553ddbf44eb5a9c0557fafdef58a0f7dc72d9d0bb0"
+    },
+    {
+      "file": "cera_reg/outdoor/__init__.py",
+      "sha256": "a3e0103f47b551816c00b077d47183e613d949cfc5d4dc4b24e5b3e2393531ea"
+    },
+    {
+      "file": "cera_reg/outdoor/accelerate.py",
+      "sha256": "0b9316726f8c39aa090f210411c21b32e69667878bbfeccf0fea807eb83631e3"
+    },
+    {
+      "file": "cera_reg/outdoor/arbitration.py",
+      "sha256": "072b74b09e5eca9fbccad146481ce7374606dc75f72dcd054b988acca78425ef"
+    },
+    {
+      "file": "cera_reg/outdoor/candidates.py",
+      "sha256": "32dda01d18d43aabd303589bfc7238af6604fcbac0f7725783c44edbcb9d45cd"
+    },
+    {
+      "file": "cera_reg/outdoor/constants.py",
+      "sha256": "a5334d0c74c97e064ca2330841d29ccdd77ed0705549bc913783e3e4717629f6"
+    },
+    {
+      "file": "cera_reg/outdoor/dataset.py",
+      "sha256": "9f8945758487fb275d6d5839b1e413b86a5c33db940bdc71ff46f8f75c0b9ec5"
+    },
+    {
+      "file": "cera_reg/outdoor/inference.py",
+      "sha256": "79d91f555fa195f4671dcec981189789a3a82b5db10de0f630c9b8f5ebc576cb"
+    },
+    {
+      "file": "cera_reg/outdoor/model.py",
+      "sha256": "d78c3922749df826ab07d5ae0138892d74543455cfecb55b0c636fce5b6768a2"
+    },
+    {
+      "file": "cera_reg/outdoor/outdoor_fine.py",
+      "sha256": "40e00fdd43e358b7f0ff4030748d1dd3a4dc69e5ad0e41ecb683d2112a3a2a95"
+    },
+    {
+      "file": "cera_reg/outdoor/pipeline.py",
+      "sha256": "d0e7996e2a19987d35236ea87d3bca4b6666a8d3eeb73b83be16e10308d1e39d"
+    },
+    {
+      "file": "cera_reg/outdoor/search.py",
+      "sha256": "bdac0cc7413a27baf9b17ded9fdf4399f9dbb05642001b6b207e4a0a9a51ab77"
+    },
+    {
+      "file": "cera_reg/outdoor/surface.py",
+      "sha256": "2ca41b8255eccc293ff35e91bbbe2eccbfbd222a8e10ca2d1308a31d917ca95e"
+    },
+    {
+      "file": "cera_reg/pipeline.py",
+      "sha256": "d447df5af653f861f72bee5333544a64246cf4ab16111d5a7646013b7afe6386"
+    },
+    {
+      "file": "cera_reg/reference.py",
+      "sha256": "9eb2c7c09fbafe89cbf103caa61caf13888de0ad5d3209a4c64716bb4e24baec"
+    },
+    {
+      "file": "cera_reg/regional.py",
+      "sha256": "6674871f5015fa9f79994fdc28269dd8bf26377f2a30cb3fc8fc15578fc62313"
+    },
+    {
+      "file": "cera_reg/registration.py",
+      "sha256": "d2e236147048935a04ef74c346c4e40401b333ff86adda5b2791325e748edae8"
+    },
+    {
+      "file": "cera_reg/retrieval.py",
+      "sha256": "d29c882e2a4c58caac11cad94b56a25e269cae436dc107d4f8745b702310ed77"
+    },
+    {
+      "file": "cera_reg/runtime.py",
+      "sha256": "b1b794c8ab0e46b8cef2c49c6815f427a9e3af8c5282c535130e1faa20e0a5b7"
+    },
+    {
+      "file": "cera_reg/sampling.py",
+      "sha256": "65eeeb34a8686a3cf32955890a95b9dd74ef7c205a9f5ecc7e7dd9e2be6ca998"
+    },
+    {
+      "file": "cera_reg/selection.py",
+      "sha256": "3e00e28de34bb4716930727cc8d66fe6e8a9df819aa01ceea104a21eb75a081b"
+    },
+    {
+      "file": "cera_reg/sparse_support.py",
+      "sha256": "4bc66885e2abaa9f3bbe7d757899b16ea0d03164cf0f93c728fbc1628f08cca9"
+    },
+    {
+      "file": "configs/alternate_head.json",
+      "sha256": "43f0e7afa24cc87b6cfa2fdab5d1a5fee713d67fb74896e91c6397bbe64a9548"
+    },
+    {
+      "file": "configs/indoor_reference.json",
+      "sha256": "c3cd592f274a1112f41fc860354a0112133d88ef8f7716e1357b80e9c386457c"
+    },
+    {
+      "file": "configs/lidar_no_local.json",
+      "sha256": "ee4db7e76c56b56007b4bbeebce8a6b49aecdc2729495ba832d7c261ed7323e9"
+    },
+    {
+      "file": "configs/outdoor_model.json",
+      "sha256": "511c5a963b683740d92fae2815d0541f817576d5a8c1347e708398e23376d94e"
+    },
+    {
+      "file": "configs/registration.json",
+      "sha256": "5e9ddca1a1c69d084e0b823b6c6e9c1a35c273fbde9ce810f4e51959be45f8fb"
+    },
+    {
+      "file": "data/3DCSR/kinect_lidar/.gitkeep",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "file": "data/3DCSR/kinect_sfm/.gitkeep",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "file": "data/3DMatch/data/test/.gitkeep",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "file": "data/3DMatch/data/train/.gitkeep",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "file": "data/3DMatch/metadata/.gitkeep",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "file": "data/Cross3DReg/metadata/.gitkeep",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "file": "data/Cross3DReg/sequences/.gitkeep",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "file": "data/DATASETS.md",
+      "sha256": "ccc6620664f66c56816afff3f3480e40f1825e1a67eb874f60f57eab26c55831"
+    },
+    {
+      "file": "data/scorer_training/.gitkeep",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "file": "environment.yml",
+      "sha256": "015c9a679e142cc0cd57d4f71d19cad0c603ccb56ce69567ff4bbafcd668bb44"
+    },
+    {
+      "file": "geotransformer/__init__.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "file": "geotransformer/datasets/__init__.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "file": "geotransformer/datasets/registration/__init__.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "file": "geotransformer/datasets/registration/kitti/__init__.py",
+      "sha256": "859d7ceba8a28f26c492078ddc6e48ef3156e8b9ced8b547e4a59d9f24555909"
+    },
+    {
+      "file": "geotransformer/datasets/registration/kitti/dataset.py",
+      "sha256": "3b2a499998c557f20b96ae0270c890c320fdfa72075e18a41a72aa082ff9c988"
+    },
+    {
+      "file": "geotransformer/datasets/registration/modelnet/__init__.py",
+      "sha256": "a8a5a18f3cd63b5574a919029b0d246b4b2128ef2dce38969d8b690730dfd57e"
+    },
+    {
+      "file": "geotransformer/datasets/registration/modelnet/dataset.py",
+      "sha256": "3e4e95513a91943164a26ad0eb9d11513320f9a40fc5ab67c3b0f2f4a7ac75b0"
+    },
+    {
+      "file": "geotransformer/datasets/registration/threedmatch/__init__.py",
+      "sha256": "e6abd77ee7b0453f4a941f96abb9ef14873f2efc3bf42395f04aa028bf1c64e0"
+    },
+    {
+      "file": "geotransformer/datasets/registration/threedmatch/dataset.py",
+      "sha256": "9d88075992b4153162b652f1a15d1c3f67beec6ba2d85eacc52f258b38bbb6e4"
+    },
+    {
+      "file": "geotransformer/datasets/registration/threedmatch/utils.py",
+      "sha256": "f3e1d4ce8da6100b259081ad88fde6b1a87cecf23ddddb4e7eefd94cc28774ac"
+    },
+    {
+      "file": "geotransformer/engine/__init__.py",
+      "sha256": "d75a7b7199297cd4122659297b879e44b44be204ec74358e9b690ab925af2fa1"
+    },
+    {
+      "file": "geotransformer/engine/base_tester.py",
+      "sha256": "40eda4c7efaf4070f0d93975ecb0f035161df348b5fecb43e0a19152fc3c4aad"
+    },
+    {
+      "file": "geotransformer/engine/base_trainer.py",
+      "sha256": "9972e32ec0a23e965fe95d9b29af6afd6020a1f7926b7d88510d870445c7615e"
+    },
+    {
+      "file": "geotransformer/engine/epoch_based_trainer.py",
+      "sha256": "baf2efdcd120cd50c483d891a3a1073f1d82a241b136167a0c04456ac0f271b2"
+    },
+    {
+      "file": "geotransformer/engine/iter_based_trainer.py",
+      "sha256": "5e753ff8719976a7f414a386b689bc326b86b9064e69295e04a9d7eb1005edb2"
+    },
+    {
+      "file": "geotransformer/engine/logger.py",
+      "sha256": "7763953fe87bcc3bf2494814bdda6fa07979048376e5ba315c1233d3ffdee209"
+    },
+    {
+      "file": "geotransformer/engine/single_tester.py",
+      "sha256": "6c21bb717e2c09ad116b180dec48774215804cd7c5844b61128989eeff565cc4"
+    },
+    {
+      "file": "geotransformer/extensions/bounded_radius.cpp",
+      "sha256": "855a361fdc387638d13930ce12199fbcdf2b28b54c2fc3beb781f5faedc318d0"
+    },
+    {
+      "file": "geotransformer/extensions/common/torch_helper.h",
+      "sha256": "fea5ec101a55583e6c245ffe29d883d1363c148835f84f91ee1801600e4bbab1"
+    },
+    {
+      "file": "geotransformer/extensions/cpu/grid_subsampling/grid_subsampling.cpp",
+      "sha256": "9eb10b666f094243a16c8521daeb0b6f9fa23ccb27ae8dbee9b6492ade733610"
+    },
+    {
+      "file": "geotransformer/extensions/cpu/grid_subsampling/grid_subsampling.h",
+      "sha256": "fb404634b9390cc6db87c5162775dc19740b1818fcd27e868a1612da87fde27c"
+    },
+    {
+      "file": "geotransformer/extensions/cpu/grid_subsampling/grid_subsampling_cpu.cpp",
+      "sha256": "8c74f6355a71fe0751cfd9a97923eed7f406ab343b7bb6e23b9031c895befc89"
+    },
+    {
+      "file": "geotransformer/extensions/cpu/grid_subsampling/grid_subsampling_cpu.h",
+      "sha256": "77f42d6f1f6746acec85ea087e6809705951fbf402fd237861e3bbfbc01be11d"
+    },
+    {
+      "file": "geotransformer/extensions/cpu/radius_neighbors/radius_neighbors.cpp",
+      "sha256": "4f93d0d8127c0d4a2e72c1103f02ff852ddef85dcc4f11c6dd64d4b19dd39ffb"
+    },
+    {
+      "file": "geotransformer/extensions/cpu/radius_neighbors/radius_neighbors.h",
+      "sha256": "2c51af2fbd0ed41ebb8a93b36ba7b6ce08516895c4056fe3cad7e02e0ab8adf0"
+    },
+    {
+      "file": "geotransformer/extensions/cpu/radius_neighbors/radius_neighbors_cpu.cpp",
+      "sha256": "8b5e9bec4cf3e7f581efcd3b5eda638412df60f78f71bf60e719bb5cb43b2326"
+    },
+    {
+      "file": "geotransformer/extensions/cpu/radius_neighbors/radius_neighbors_cpu.h",
+      "sha256": "2f9db5f2e449d02aa6ceeed05a7ea3d4669053b3f9bdca9656450f8fdde1f18d"
+    },
+    {
+      "file": "geotransformer/extensions/extra/cloud/cloud.cpp",
+      "sha256": "d3e375f8fe97afc9393ba0a30f8dd9e242c159fabff7b0b73ee8632fb515cd90"
+    },
+    {
+      "file": "geotransformer/extensions/extra/cloud/cloud.h",
+      "sha256": "800cf26b903b764fd38937afcc27bdb0727f60e082e6f3075894a6b8743dafac"
+    },
+    {
+      "file": "geotransformer/extensions/extra/nanoflann/nanoflann.hpp",
+      "sha256": "0655ba43dcf3be6fc0af4985bb41186520dc3d16f350cce3b6f8f6544361d951"
+    },
+    {
+      "file": "geotransformer/extensions/indoor.cpp",
+      "sha256": "1780463e936a664d8a79293baf7c4b728c52d4407dc37b96571d187dc253b890"
+    },
+    {
+      "file": "geotransformer/extensions/indoor.cu",
+      "sha256": "700d4072ef08906f14c7c5c8e7c656de7b6757d178076074d94675da81c8395e"
+    },
+    {
+      "file": "geotransformer/extensions/ordered_members.cu",
+      "sha256": "63f6f78e3c5ec32ea8ba5a7784deb168294d1681878ca42ade4158f7d8e67f37"
+    },
+    {
+      "file": "geotransformer/extensions/outdoor.cpp",
+      "sha256": "cf1d422c16d63c1bf85f90f416aac6f0899c665a054e740fad14ab62595b1ef7"
+    },
+    {
+      "file": "geotransformer/extensions/outdoor.cu",
+      "sha256": "a6c73ce17a856bae4f55241dc0fafec81ba8f81f5f6474eb68f71cc250d63183"
+    },
+    {
+      "file": "geotransformer/extensions/pybind.cpp",
+      "sha256": "b6e7210c8578af137563ea4933b9f7e87b2e39303a40e04f63f056e3673ce345"
+    },
+    {
+      "file": "geotransformer/extensions/radius_topk.cu",
+      "sha256": "d982cda227297604315a976ccfd7f62a951291e9fbc6d0e8fc631cae2855e02f"
+    },
+    {
+      "file": "geotransformer/modules/__init__.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "file": "geotransformer/modules/geotransformer/__init__.py",
+      "sha256": "800a863ec8f276a3938251f40130eae5ece439616335182c8996b935b310da27"
+    },
+    {
+      "file": "geotransformer/modules/geotransformer/geotransformer.py",
+      "sha256": "15d13024e986f86ea386ec5d72087269b974154ab383d649938b3c6077c20516"
+    },
+    {
+      "file": "geotransformer/modules/geotransformer/local_global_registration.py",
+      "sha256": "8909f86e47d25b9db209820baf4905a8962907895c7457e3706e2dc9d606b9b5"
+    },
+    {
+      "file": "geotransformer/modules/geotransformer/point_matching.py",
+      "sha256": "0e14a0e7ad88ac31c2a2b3b8bc5726fd84be99a76c414cf9f220b2ed9c915d81"
+    },
+    {
+      "file": "geotransformer/modules/geotransformer/superpoint_matching.py",
+      "sha256": "ce490e59c1338b9194a74ec5012a96ed1301722f15ce2a6be78da8276f605a3d"
+    },
+    {
+      "file": "geotransformer/modules/geotransformer/superpoint_target.py",
+      "sha256": "aa13888a8414893fdfe8eb7acf27c786f9757edb91ed7c1c48f5d4ee2fcf4094"
+    },
+    {
+      "file": "geotransformer/modules/kpconv/__init__.py",
+      "sha256": "22be326819a9f337099c5acc3315a4083acd01b6f573e5f384a7564c52f2bbea"
+    },
+    {
+      "file": "geotransformer/modules/kpconv/dispositions/k_015_center_3D.ply",
+      "sha256": "931a8572db73ceb114f267939ac32c064fd93857f89d43f16c89e3f0583800a8"
+    },
+    {
+      "file": "geotransformer/modules/kpconv/functional.py",
+      "sha256": "746f30c5037834b8fea495df93d0ecaa8c3c967d084701cd462577b530545948"
+    },
+    {
+      "file": "geotransformer/modules/kpconv/kernel_points.py",
+      "sha256": "bf8074338445e4b072d47ad2321483d63250a9d44d4fccd044c13d863f9db9b4"
+    },
+    {
+      "file": "geotransformer/modules/kpconv/kpconv.py",
+      "sha256": "fa970a4c71a8be21ddaef349ce53ce3c3e8f815ba0d3c7fe75829d1af6c337f2"
+    },
+    {
+      "file": "geotransformer/modules/kpconv/modules.py",
+      "sha256": "819dc3a2a90d0e0d8c302d01c6e2f21c9257852aa2160148ab8a13b757cd05aa"
+    },
+    {
+      "file": "geotransformer/modules/layers/__init__.py",
+      "sha256": "ab38879c3563bae3e37489a60e73177ce82b1e0aaf70bc17717b897e21e8ac2c"
+    },
+    {
+      "file": "geotransformer/modules/layers/conv_block.py",
+      "sha256": "99d8d5b81549460ebd3a37a36f8ce01c9985c2d0834eb16712715817999b53cb"
+    },
+    {
+      "file": "geotransformer/modules/layers/factory.py",
+      "sha256": "edf2dd9e322219765387a73d7d742f5cedad2723cea875d5960a90be00625600"
+    },
+    {
+      "file": "geotransformer/modules/loss/__init__.py",
+      "sha256": "4326df2d66ffafde18a4eabd677748d1c4016529e92f105cdbf07eee713adb53"
+    },
+    {
+      "file": "geotransformer/modules/loss/circle_loss.py",
+      "sha256": "41ad423d1c6056aa7a6cb0ceb61cd22e086340721d6f4a3fc66af8a557de86fc"
+    },
+    {
+      "file": "geotransformer/modules/ops/__init__.py",
+      "sha256": "92cf42075493d8b91e4b7a8607cbdc0df518766326488adcf140a6a2cf909cc9"
+    },
+    {
+      "file": "geotransformer/modules/ops/grid_subsample.py",
+      "sha256": "2b197b5f1d24497540397f4ec9966daa4b82416dc6957daae47359344c24ac7f"
+    },
+    {
+      "file": "geotransformer/modules/ops/index_select.py",
+      "sha256": "2dd406aed4b0e5db96d88261e823234346e8e7e40cbc68d5574f8ec6a48fe858"
+    },
+    {
+      "file": "geotransformer/modules/ops/pairwise_distance.py",
+      "sha256": "c1f63975132d630fc0769de1430ae20c88507688e99b04b354df72f6b90677e2"
+    },
+    {
+      "file": "geotransformer/modules/ops/pointcloud_partition.py",
+      "sha256": "b22bb44155e1c3b5970a8bcfc7c24b721b71c44b03d305a9848eaaa34080a768"
+    },
+    {
+      "file": "geotransformer/modules/ops/radius_search.py",
+      "sha256": "4a25d39ad6fdd99dbcc210de16520ed1bdff1d40da9eb26106b3cdc82b4b6301"
+    },
+    {
+      "file": "geotransformer/modules/ops/transformation.py",
+      "sha256": "2f949bcbf7448b145e6aacffd476ddc168ea6b2350551f83ccaae51174c891f2"
+    },
+    {
+      "file": "geotransformer/modules/ops/vector_angle.py",
+      "sha256": "2f0ead88cad551df30372df42693da95bb99ece7ad54379268130af2b5a58751"
+    },
+    {
+      "file": "geotransformer/modules/registration/__init__.py",
+      "sha256": "53e4fedf67e4c5a4af0dca3f84ba87ed0b097a4fd488882acdba9a363303dee0"
+    },
+    {
+      "file": "geotransformer/modules/registration/matching.py",
+      "sha256": "c1f22e9c450c496e88ee5a71cb9bfb3dec9ac3d321a6459f9bab26fe8d7391fa"
+    },
+    {
+      "file": "geotransformer/modules/registration/metrics.py",
+      "sha256": "e92f8568011f4ba3e44a24615a85cecc48d0637eb3b565fa92ca2174ea8c99fc"
+    },
+    {
+      "file": "geotransformer/modules/registration/procrustes.py",
+      "sha256": "baf1b1d203f00dbf843710a1d15e83e897b74993fdb573fb8638570738700001"
+    },
+    {
+      "file": "geotransformer/modules/sinkhorn/__init__.py",
+      "sha256": "114f793779e5946e8a85161fb59cf9207bdae6551cc8f5927a11938580288269"
+    },
+    {
+      "file": "geotransformer/modules/sinkhorn/learnable_sinkhorn.py",
+      "sha256": "16892496f29284077858dc01fb5620712a73b78d675ece2862105cf2201dab9d"
+    },
+    {
+      "file": "geotransformer/modules/transformer/__init__.py",
+      "sha256": "90d6b3bbb43d13c7455aa34f66a4119f500a523f46529faedd6d429f1a410ba7"
+    },
+    {
+      "file": "geotransformer/modules/transformer/conditional_transformer.py",
+      "sha256": "e7599486e46a74beb5246f0c57565169c7c0b619cc12980fdfaa8456ef3b84b7"
+    },
+    {
+      "file": "geotransformer/modules/transformer/lrpe_transformer.py",
+      "sha256": "6941d945a3d01df270a400371c30f15c58ea0c051a03d1ad286d441ebeb08cec"
+    },
+    {
+      "file": "geotransformer/modules/transformer/output_layer.py",
+      "sha256": "be2177d4ededaa84712499630c70f76594364308d37e22876ec368570135cb62"
+    },
+    {
+      "file": "geotransformer/modules/transformer/pe_transformer.py",
+      "sha256": "73eec12e4420297dc80b36411f93aaef13f9b44e8c73c2ae26b62b5cfef6a2f4"
+    },
+    {
+      "file": "geotransformer/modules/transformer/positional_embedding.py",
+      "sha256": "24ca6e3dd80ff09c55d74fb18d04db4abe497fb47d4c456a557c01a73eb083aa"
+    },
+    {
+      "file": "geotransformer/modules/transformer/rpe_transformer.py",
+      "sha256": "b049c71aa2f206234907708543de984fe7e678d49df70e23911a0fc9039eab5d"
+    },
+    {
+      "file": "geotransformer/modules/transformer/vanilla_transformer.py",
+      "sha256": "4c7f0dbc851a3921ec8753d53d6bf06e4822c2ba0e79eacb4423bd4fcf0a68f4"
+    },
+    {
+      "file": "geotransformer/transforms/__init__.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "file": "geotransformer/transforms/functional.py",
+      "sha256": "9d9a42ee500d53d787528d40fcbdc5bcbb847694205515732d0ab396b32ec020"
+    },
+    {
+      "file": "geotransformer/utils/__init__.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "file": "geotransformer/utils/average_meter.py",
+      "sha256": "672bb2d172737f3ea9bdffc3bef194e6816e978df76aea3645305762d7b0b01b"
+    },
+    {
+      "file": "geotransformer/utils/common.py",
+      "sha256": "09bcb3f306738edda584f4da43b7efdf21b5441d5cdebaf577598988fc9faa04"
+    },
+    {
+      "file": "geotransformer/utils/data.py",
+      "sha256": "aebf3cdd167168a33a9ae6bd58bcb904cd54682a5b14ea28998caea3efe5e351"
+    },
+    {
+      "file": "geotransformer/utils/open3d.py",
+      "sha256": "9b57517dbb7fc30d545accd67f14c1af209628018b57924b7ee3f9a9a49c4d69"
+    },
+    {
+      "file": "geotransformer/utils/pointcloud.py",
+      "sha256": "a2bd0aa33f96fe65ab255d16d96236fd95f35e47b6db4ddcfe1f02095ee6b3c7"
+    },
+    {
+      "file": "geotransformer/utils/registration.py",
+      "sha256": "e7a5b424def93f49a8975e0958b646f65e838dfd9362aab5e4247c25e206acad"
+    },
+    {
+      "file": "geotransformer/utils/summary_board.py",
+      "sha256": "0cab5ac9f486ff87d32c83bf4dd8edd8e58eb0d311ec10baf346b5fb24c61f58"
+    },
+    {
+      "file": "geotransformer/utils/timer.py",
+      "sha256": "0ea3c3ab7c88e542492982994ef5f48f3e8634cf8eaa65f6a15ffd76c9bd8b89"
+    },
+    {
+      "file": "geotransformer/utils/torch.py",
+      "sha256": "cc353b122f652033a86168cc6860f6a5d9485b134d09e455acd66aee1f64aacc"
+    },
+    {
+      "file": "geotransformer/utils/visualization.py",
+      "sha256": "41a7ce6c5a4bccf024c6db134274513b74be9fdd3904b2168b85690dcf7bebdb"
+    },
+    {
+      "file": "requirements.txt",
+      "sha256": "fa1a0104231254ba274c1f0b83228ab2157d1758725acf365231095d59e2511a"
+    },
+    {
+      "file": "results/README.md",
+      "sha256": "71c74e1ca0ebcb13a776791617f022daa8fa0694438f128fcbaade6ad14eedde"
+    },
+    {
+      "file": "results/benchmarks.csv",
+      "sha256": "f30a8fce33caf90a7fc029d6ee028a7f38f4abdff25b9ef8feb8e885fabe0ef1"
+    },
+    {
+      "file": "scripts/bench_outdoor_speed.py",
+      "sha256": "a15f53c40865fa5afac330897247b16c4324660ddcaa6e3b4f10737461e10b16"
+    },
+    {
+      "file": "scripts/build.sh",
+      "sha256": "bc143b0e7aedeb54c5b49c1564cdee6feaf5f924b0464b41aac89c72f9c9e3fd"
+    },
+    {
+      "file": "scripts/build_all.sh",
+      "sha256": "3c947d068c3f4c153128f25c61c0f78037bb2f633e9121a90214ab130bad8d05"
+    },
+    {
+      "file": "scripts/build_indoor.sh",
+      "sha256": "b35907cfd05d0a599d1e732af5d182a4d0a97cf665175475c43ed5930acf4f88"
+    },
+    {
+      "file": "scripts/build_ordered.sh",
+      "sha256": "6f43a7d5956c25f4f8366ba57aa1bfd430ab7262319beef2fd5a8b47c2422b5e"
+    },
+    {
+      "file": "scripts/build_outdoor.sh",
+      "sha256": "f4dffb15b7f22a553c4ec413c70e553ded5d2db1ff45da1959f105bdc190b543"
+    },
+    {
+      "file": "scripts/build_outdoor_cuda.sh",
+      "sha256": "219915347af9ec7c2120e9cfff5efd17e5eccd72b5dde6d0c131c8ad36afb9a0"
+    },
+    {
+      "file": "scripts/build_radius_topk.sh",
+      "sha256": "b569ff88153e7a6161186da20da386902aea237c1921060914ae790ffc376cb7"
+    },
+    {
+      "file": "scripts/check_core.py",
+      "sha256": "8168a0f22b95325195ed99dbfcc12ce031daab4494d786076d9c3866f8aa582b"
+    },
+    {
+      "file": "scripts/check_guarded.py",
+      "sha256": "1f540d2ebe7601b1cc02a590fb911ec864dfaba949010daa27d306944bbb4df3"
+    },
+    {
+      "file": "scripts/check_indoor_speed.py",
+      "sha256": "5f9054394ca21ca5cd2399bfb18a8e668fc702c20c23006d35a26e75387b042d"
+    },
+    {
+      "file": "scripts/check_outdoor_speed.py",
+      "sha256": "fe7ae557ff55450a5e5638002b568ba1290861477dee8d7a5f274a1098f4a6ba"
+    },
+    {
+      "file": "scripts/evaluate.py",
+      "sha256": "cc34d5418ba4f114022940dcbfb3c00787b21a56f68230486f5b6c1a4945180c"
+    },
+    {
+      "file": "scripts/infer_pair.py",
+      "sha256": "505af718438e7fbb48a00d7d3d494dfc3705bcbaf5909ff2828ec778438d7ab4"
+    },
+    {
+      "file": "scripts/manifest.py",
+      "sha256": "e752a4cc4cca174f4dbef517b5684f59cab7eaefd164f391f9e71374fadef47c"
+    },
+    {
+      "file": "scripts/package.py",
+      "sha256": "9f29155d59fe306a996586c5b91fd5079d08ba59a70886a796d53c3c8f078028"
+    },
+    {
+      "file": "scripts/train_outdoor_head.py",
+      "sha256": "4a74d28069e2729d32cbc9c90e39edd33cf212bfe70d76aefead0712e1e07437"
+    },
+    {
+      "file": "scripts/train_scorers.py",
+      "sha256": "2e3c0487007e6040454d029dc303010a890445e06180a5b2bf7d97ad792fc350"
+    },
+    {
+      "file": "setup.py",
+      "sha256": "c9eb1c3cb36df48e0e0b3b9ebefa400e3007c24a50c8d7c37338c8e138b05ec9"
+    },
+    {
+      "file": "tests/test_release.py",
+      "sha256": "b7b7bc229374e61e6057cd778b54c58cd0652114d12496d41fed53af1e61f97f"
+    },
+    {
+      "file": "weights/WEIGHTS.md",
+      "sha256": "9aab5aaca928e03a7beed30e1478e8b39d711271653c27f3d4f6bad3f93e0d76"
+    },
+    {
+      "file": "weights/manifest.json",
+      "sha256": "f810ebffc7b8568123fecfc16e349cf75a2a85df71b91bd0e9ce63d9751880de"
+    },
+    {
+      "file": "weights/outdoor/manifest.json",
+      "sha256": "ceddba38060d1337fff42a3fe2c35f86be048baf50b2a08c8934e653687020b7"
+    }
+  ]
+}

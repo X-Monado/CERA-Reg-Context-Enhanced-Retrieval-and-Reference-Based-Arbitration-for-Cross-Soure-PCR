@@ -6,7 +6,6 @@ import json
 from pathlib import Path
 import numpy as np
 import torch
-from geotransformer.utils import data
 
 ROOT = Path(__file__).resolve().parents[1]
 LIBRARY = ROOT / "geotransformer/bounded_radius.so"
@@ -15,6 +14,8 @@ LIBRARY = ROOT / "geotransformer/bounded_radius.so"
 def setup():
     if not torch.cuda.is_available():
         raise RuntimeError("CUDA is required for registration")
+    from geotransformer.utils import data
+
     torch.set_num_threads(1)
     if not getattr(data.radius_search, "bounded", False):
         data.radius_search = bounded(data.radius_search)
@@ -35,6 +36,8 @@ def save_json(path, data):
 def bounded(original):
     import torch
 
+    if not LIBRARY.is_file():
+        raise RuntimeError("Missing bounded_radius.so. Run bash scripts/build.sh from the project root.")
     lib = ctypes.CDLL(str(LIBRARY))
     parallel = hasattr(lib, "bounded_neighbors_parallel")
     function = lib.bounded_neighbors_parallel if parallel else lib.bounded_neighbors

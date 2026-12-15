@@ -1,3 +1,4 @@
+import os
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -35,23 +36,12 @@ class SemanticOneToManyMatching(nn.Module):
         k = min(self.topk, matching_scores.shape[1])
         topk_scores, topk_src_local = matching_scores.topk(k=k, dim=1)
 
-        ref_corr_indices = []
-        src_corr_indices = []
-        corr_scores = []
-
-        for i in range(k):
-            ref_sel = torch.arange(topk_scores.shape[0], device=ref_feats.device)
-            src_sel = topk_src_local[:, i]
-            score_sel = topk_scores[:, i]
-
-            mask = score_sel > 0
-            ref_corr_indices.append(ref_sel[mask])
-            src_corr_indices.append(src_sel[mask])
-            corr_scores.append(score_sel[mask])
-
-        ref_corr_indices = torch.cat(ref_corr_indices)
-        src_corr_indices = torch.cat(src_corr_indices)
-        corr_scores = torch.cat(corr_scores)
+        # Preserve column-major candidate order, including ties, in a single compaction.
+        flat_scores = topk_scores.T.reshape(-1)
+        valid = torch.nonzero(flat_scores > 0, as_tuple=True)[0]
+        ref_corr_indices = valid % max(1, topk_scores.shape[0])
+        src_corr_indices = topk_src_local.T.reshape(-1)[valid]
+        corr_scores = flat_scores[valid]
 
         num_correspondences = min(self.num_correspondences, corr_scores.shape[0])
         topk_idx = corr_scores.topk(k=num_correspondences).indices
@@ -231,7 +221,7 @@ class JointSpectralConsistencyFilter(nn.Module):
         neighbor_counts = common_mask.sum(dim=1)
         sc2_score = (common_mask * spectral_score.unsqueeze(0)).sum(dim=1) / neighbor_counts.clamp(min=1)
         isolated = neighbor_counts == 0
-        sc2_score[isolated] = spectral_score[isolated]  # isolated correspondences keep their own score.
+        sc2_score = torch.where(isolated, spectral_score, sc2_score)
         sc2_score = sc2_score / (sc2_score.max() + 1e-12)
 
         # Joint strict selection.
@@ -243,7 +233,8 @@ class JointSpectralConsistencyFilter(nn.Module):
             mask[topk_idx] = True
 
         joint_scores = corr_scores * final_score
-        return (ref_corr_points[mask], src_corr_points[mask], joint_scores[mask], torch.where(mask)[0])
+        idx = torch.where(mask)[0]
+        return (ref_corr_points[idx], src_corr_points[idx], joint_scores[idx], idx)
 
 
 class OneToManyRegistration(nn.Module):
@@ -279,17 +270,18 @@ class OneToManyRegistration(nn.Module):
             dist = torch.linalg.norm(ref_corr_points - src_corr_points_t, dim=1)
             inlier_masks = torch.lt(dist, self.acceptance_radius)
 
-            if inlier_masks.sum() < self.correspondence_threshold:
+            # Compact once in ascending index order. Reuse the positions for all gathers.
+            indices = inlier_masks.nonzero(as_tuple=True)[0]
+            if len(indices) < self.correspondence_threshold:
                 break
-            # Identical masks fit the exact same weighted points at every later step.
-            if last_mask is not None and torch.equal(last_mask,inlier_masks):
+            if last_mask is not None and torch.equal(last_mask, indices):
                 break
-            last_mask = inlier_masks
+            last_mask = indices
 
             estimated_transform = weighted_procrustes(
-                src_corr_points[inlier_masks].unsqueeze(0),
-                ref_corr_points[inlier_masks].unsqueeze(0),
-                weights=corr_scores[inlier_masks].unsqueeze(0),
+                src_corr_points[indices].unsqueeze(0),
+                ref_corr_points[indices].unsqueeze(0),
+                weights=corr_scores[indices].unsqueeze(0),
                 return_transform=True,
             )
             estimated_transform = estimated_transform.squeeze(0)
@@ -345,22 +337,51 @@ class MultiHypothesisRegistration(nn.Module):
         src_dist = torch.cdist(src_corr_points, src_corr_points)
         affinity = torch.exp(-(ref_dist - src_dist).abs() / self.spectral_sigma)
         affinity.fill_diagonal_(0.0)
-        def evaluate(masks):
-            transforms = [seed_pose]
-            for cluster in masks:
-                if cluster.sum() >= self.base_registration.correspondence_threshold:
-                    transforms.append(self.base_registration(
-                        ref_corr_points[cluster], src_corr_points[cluster], corr_scores[cluster])[3])
-            return transforms
+        # Cache only identical ordered subsets within the current invocation.
+        # Fallback draws the same samples again to preserve both RNG states.
+        use_groups = (not self.training and affinity.is_cuda and affinity.dtype == torch.float32
+                      and os.getenv("CERA_SERIAL_HYPOTHESES") != "1")
+        fitted = {}
+        threshold = self.base_registration.correspondence_threshold
+
+        def evaluate(masks, extra=False):
+            subsets = []
+            if masks:
+                groups = torch.stack(masks)
+                counts = groups.sum(1).tolist()
+                ids = groups.nonzero(as_tuple=True)[1].split(counts)
+                subsets = [i for i in ids if len(i) >= threshold]
+            missing = self.num_hypotheses - 1 - len(subsets) + int(extra)
+            if missing > 0:
+                sample_weights = corr_scores.clamp(min=1e-6)
+                for _ in range(missing):
+                    ratio = self.subset_ratio * (0.75 + 0.5 * torch.rand(1).item())
+                    k = max(threshold, int(num_corrs * ratio))
+                    subsets.append(torch.multinomial(sample_weights, k, replacement=True))
+            if not use_groups:
+                return [seed_pose] + [self.base_registration(
+                    ref_corr_points[i], src_corr_points[i], corr_scores[i])[3] for i in subsets]
+            from ..group_fit import fit_subsets
+            if not subsets:
+                return [seed_pose]
+            # One host transfer is enough to key the sign and subset alternatives.
+            keys = [x.numpy().tobytes() for x in torch.cat(subsets).cpu().split([len(i) for i in subsets])]
+            fresh = {k: i for k, i in zip(keys, subsets) if k not in fitted}
+            fitted.update(zip(fresh, fit_subsets(self.base_registration, ref_corr_points,
+                          src_corr_points, corr_scores, list(fresh.values()))))
+            return [seed_pose] + [fitted[k] for k in keys]
 
         # A leading eigenvector can be returned with either sign. Only bypass
         # full decomposition if BOTH resulting candidate sets elect the same
         # shared pose. Preserve sampler state on every fallback.
         self.last_spectral_route = 'full'
+        self.last_fallback_reason = None
+        support = None
         quick = None
         if (getattr(self, 'guarded_spectrum', False) and num_corrs >= 2304
                 and affinity.is_cuda and not self.training):
             self.last_spectral_route = 'fallback'
+            self.last_fallback_reason = 'basis'
             from ..indoor.spectral import leading_masks
             try:
                 quick = leading_masks(affinity)
@@ -370,23 +391,25 @@ class MultiHypothesisRegistration(nn.Module):
             plus, minus, secondary = quick
             threshold = self.base_registration.correspondence_threshold
             if min(int(plus.sum()), int(minus.sum())) >= threshold:
-                shared = evaluate(secondary)
-                first = evaluate([plus])[1]
-                other = evaluate([minus])[1]
                 cpu_state = torch.get_rng_state()
                 gpu_state = torch.cuda.get_rng_state(affinity.device)
-                trial = [seed_pose, first] + shared[1:]
-                self._fill_slots(trial, ref_corr_points, src_corr_points, corr_scores)
-                trial.append(other)
+                # Treat the second sign as an extra candidate outside the regular budget.
+                trial = evaluate([plus, minus, *secondary], extra=True)
+                trial.append(trial.pop(2))
+                # Only the affinity enters the spectral power iteration. If the
+                # guard declines the trial, the full solve uses the same vector.
+                support = self._support(affinity)
                 scores = self._scores(trial, affinity, ref_corr_points, src_corr_points, ref_points_c,
-                                      src_points_c, ref_sem_feats_c, src_sem_feats_c)
+                                      src_points_c, ref_sem_feats_c, src_sem_feats_c, support)
                 # Only the two alternatives at slot one are sign dependent.
                 # Near ties and nonfinite scores require the original solver.
                 values, order = scores.topk(2)
                 if (int(order[0]) not in (1,len(trial)-1) and
                         bool(torch.isfinite(scores).all()) and float(values[0]-values[1]) > 1e-5):
+                    self.last_fallback_reason = None
                     self.last_spectral_route = "guarded"
                     return ref_corr_points,src_corr_points,corr_scores,trial[int(order[0])]
+                self.last_fallback_reason = "sign" if int(order[0]) in (1,len(trial)-1) else "margin"
                 torch.set_rng_state(cpu_state)
                 torch.cuda.set_rng_state(gpu_state, affinity.device)
 
@@ -403,27 +426,12 @@ class MultiHypothesisRegistration(nn.Module):
         except Exception:
             pass  # degenerate matrices fall back to full-set + subsets only
         transforms = evaluate(cluster_masks)
-        self._fill_slots(transforms, ref_corr_points, src_corr_points, corr_scores)
         scores = self._scores(transforms, affinity, ref_corr_points, src_corr_points,
-                              ref_points_c, src_points_c, ref_sem_feats_c, src_sem_feats_c)
+                              ref_points_c, src_points_c, ref_sem_feats_c, src_sem_feats_c, support)
         return ref_corr_points, src_corr_points, corr_scores, transforms[int(scores.argmax())]
 
-    def _fill_slots(self, transforms, ref_corr_points, src_corr_points, corr_scores):
-        num_corrs = len(ref_corr_points)
-        # Remaining slots: weighted random subsets for extra diversity.
-        sample_weights = corr_scores.clamp(min=1e-6)
-        while len(transforms) < self.num_hypotheses:
-            ratio_k = self.subset_ratio * (0.75 + 0.5 * torch.rand(1).item())
-            num_sub = max(self.base_registration.correspondence_threshold,
-                         int(num_corrs * ratio_k))
-            sub_idx = torch.multinomial(sample_weights, num_sub, replacement=True)
-            _, _, _, transform_k = self.base_registration(
-                ref_corr_points[sub_idx], src_corr_points[sub_idx], corr_scores[sub_idx])
-            transforms.append(transform_k)
-
     def _scores(self, transforms, affinity, ref_corr_points, src_corr_points, ref_points_c,
-                src_points_c, ref_sem_feats_c, src_sem_feats_c):
-        num_corrs = len(ref_corr_points)
+                src_points_c, ref_sem_feats_c, src_sem_feats_c, support=None):
         rotations = torch.stack([T[:3, :3] for T in transforms])    # [m,3,3]
         translations = torch.stack([T[:3, 3] for T in transforms])   # [m,3]
 
@@ -437,11 +445,7 @@ class MultiHypothesisRegistration(nn.Module):
         # geometrically-consistent cluster of the hypothesis-generation affinity).
         # Selected by E12 offline ablation (+0.6pp over baseline on 3DCSR): hypothesis
         # scoring is NOT the dominant bottleneck, but this weighting is the best found.
-        spectral_score = torch.ones(num_corrs, device=ref_corr_points.device)
-        for _ in range(30):
-            spectral_score = affinity @ spectral_score
-            spectral_score = spectral_score / (spectral_score.abs().max() + 1e-12)
-        spectral_score = (spectral_score / (spectral_score.max() + 1e-12)).clamp(min=0.0)
+        spectral_score = self._support(affinity) if support is None else support
         spec_support = (inlier_mask.float() * spectral_score.unsqueeze(0)).sum(dim=1) \
             / (inlier_mask.float().sum(dim=1) + 1e-6)
 
@@ -465,3 +469,12 @@ class MultiHypothesisRegistration(nn.Module):
                      + self.semantic_weight * sem_consistency.clamp(min=0.0)
 
         return scores
+
+    @staticmethod
+    def _support(affinity):
+        spectral_score = torch.ones(len(affinity), device=affinity.device)
+        for _ in range(30):
+            spectral_score = affinity @ spectral_score
+            spectral_score = spectral_score / (spectral_score.abs().max() + 1e-12)
+        spectral_score = (spectral_score / (spectral_score.max() + 1e-12)).clamp(min=0.0)
+        return spectral_score

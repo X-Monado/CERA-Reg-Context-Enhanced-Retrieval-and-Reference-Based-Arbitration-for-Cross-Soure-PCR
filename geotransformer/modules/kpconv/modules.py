@@ -1,4 +1,3 @@
-import torch
 import torch.nn as nn
 
 from geotransformer.modules.kpconv.functional import maxpool, nearest_upsample, global_avgpool, knn_interpolate

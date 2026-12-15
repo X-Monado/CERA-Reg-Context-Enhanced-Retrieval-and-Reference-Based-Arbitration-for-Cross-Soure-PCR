@@ -24,6 +24,12 @@ class SinusoidalPositionalEmbedding(nn.Module):
         Returns:
             embeddings: torch.Tensor (*, D)
         """
+        if (emb_indices.is_cuda and not self.training and not torch.is_grad_enabled()
+                and self.d_model == 256 and emb_indices.numel() >= 8192):
+            from cera_reg.indoor.ordered import sinusoid
+            result = sinusoid(emb_indices, self.div_term)
+            if result is not None:
+                return result
         input_shape = emb_indices.shape
         omegas = emb_indices.view(-1, 1, 1) * self.div_term.view(1, -1, 1)  # (-1, d_model/2, 1)
         sin_embeddings = torch.sin(omegas)
@@ -54,6 +60,12 @@ class LearnablePositionalEmbedding(nn.Module):
         Returns:
             embeddings: torch.Tensor (*, D)
         """
+        if (emb_indices.is_cuda and not self.training and not torch.is_grad_enabled()
+                and self.d_model == 256 and emb_indices.numel() >= 8192):
+            from cera_reg.indoor.ordered import sinusoid
+            result = sinusoid(emb_indices, self.div_term)
+            if result is not None:
+                return result
         input_shape = emb_indices.shape
         emb_indices = emb_indices.view(-1)
         max_emd_indices = torch.full_like(emb_indices, self.num_embeddings - 1)

@@ -94,7 +94,7 @@ class FrozenBackend:
 def capped_pool(net, pred, steps, incoming, index, heads, rule, probes=None):
     all_poses, close, labels = pose_candidates(net, pred, steps, incoming, index)
     near = all_poses[close]
-    keep = representatives(near, [labels[int(j)] for j in close], pred, 32)
+    keep = representatives(near, [labels[j] for j in close.tolist()], pred, 32)
     poses = near[keep]
     a, b = pose_change(poses)
     observed = directional_next_score(probe_scores(pred, poses.cpu().numpy(), probes), heads, a, b)
@@ -112,9 +112,12 @@ def capped_pool(net, pred, steps, incoming, index, heads, rule, probes=None):
 
 def refine_seed(views, seed, spec, fallback):
     modes = ("rotation", *fallback.get("fallback", ()))
-    options = joint_replay_measure(views, seed, modes)
+    fitted = {}
+    options = joint_replay_measure(views, seed, modes, fitted_cache=fitted)
     choice = joint_replay_choose({"options": options}, spec["rotation"], fallback)
-    return seed if choice == "base" else path(views, seed, choice)
+    if choice == "base":
+        return seed
+    return fitted[choice] if choice in fitted and choice != "stable" else path(views, seed, choice)
 
 
 def global_options(predictions, pools, anchor, compare_sources=False, *, diagnostics=True):

@@ -1,6 +1,5 @@
 import torch
 import torch.nn as nn
-import ipdb
 
 
 def weighted_procrustes(
@@ -51,16 +50,19 @@ def weighted_procrustes(
 
     H = src_points_centered.permute(0, 2, 1) @ (weights * ref_points_centered)
     U, _, V = torch.svd(H.cpu())  # H = USV^T
-    Ut, V = U.transpose(1, 2).cuda(), V.cuda()
-    eye = torch.eye(3).unsqueeze(0).repeat(batch_size, 1, 1).cuda()
+    # U and V are orthogonal even for rank-deficient inputs. Only the
+    # handedness is needed. Compute it next to the original CPU SVD.
+    Ut = U.transpose(1, 2)
+    eye = torch.eye(3, dtype=H.dtype).expand(batch_size, -1, -1).clone()
     eye[:, -1, -1] = torch.sign(torch.det(V @ Ut))
+    Ut, V, eye = (x.to(H.device, non_blocking=True) for x in (Ut, V, eye))
     R = V @ eye @ Ut
 
     t = ref_centroid.permute(0, 2, 1) - R @ src_centroid.permute(0, 2, 1)
     t = t.squeeze(2)
 
     if return_transform:
-        transform = torch.eye(4).unsqueeze(0).repeat(batch_size, 1, 1).cuda()
+        transform = torch.eye(4, dtype=H.dtype, device=H.device).expand(batch_size, -1, -1).clone()
         transform[:, :3, :3] = R
         transform[:, :3, 3] = t
         if squeeze_first:

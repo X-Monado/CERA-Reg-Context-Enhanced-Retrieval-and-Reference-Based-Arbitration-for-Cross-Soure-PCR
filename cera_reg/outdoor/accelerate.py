@@ -67,8 +67,9 @@ def lookup(view, query):
     p, starts, ids, origin, shape = view["cuda_grid"]
     with torch.cuda.device(p.device):
         q = torch.from_numpy(np.ascontiguousarray(query)).to(p.device)
-        d = torch.empty(q.shape[:-1], dtype=torch.float64, device=p.device)
-        j = torch.empty_like(d, dtype=torch.int64)
+        # One device-to-host transfer, with separate, bit-preserving 64-bit views.
+        storage = torch.empty((2, *q.shape[:-1]), dtype=torch.float64, device=p.device)
+        d, j = storage[0], storage[1].view(torch.int64)
         status = library().outdoor_nn(
             q.data_ptr(),
             p.data_ptr(),
@@ -85,7 +86,8 @@ def lookup(view, query):
             raise RuntimeError(
                 f"Outdoor CUDA lookup error {status}. Rebuild scripts/build_outdoor_cuda.sh."
             )
-        distance, index = d.cpu().numpy(), j.cpu().numpy()
+        host = storage.cpu().numpy()
+        distance, index = host[0], host[1].view(np.int64)
     ties = index == -2
     if ties.any():
         distance[ties], index[ties] = view["tree"].query(query[ties], distance_upper_bound=2.0)

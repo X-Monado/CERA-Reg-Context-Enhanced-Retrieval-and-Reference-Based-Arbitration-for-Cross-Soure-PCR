@@ -31,19 +31,26 @@ def read_cloud(path):
     return cloud
 
 
-def prepare(clouds, cfg, surface_clouds=None):
+def prepare(clouds, cfg, surface_clouds=None, trace=None):
     xyz = [np.asarray(c.points) for c in clouds]
     if cfg["voxel_m"] is None:
         return [p.astype(np.float32) for p in xyz], 1.0, [np.zeros(3)] * 2
     centers = [np.median(p, axis=0) for p in xyz]
     radius = max(np.quantile(np.linalg.norm(p - c, axis=1), 0.9) for p, c in zip(xyz, centers))
     scale = float(np.clip(2.0 / max(radius, 1e-6), 0.1, 1.0))
+    # Preserve small-object structure before voxelization. The same isotropic
+    # factor on both sides leaves the underlying transform rigid.
+    target = cfg.get("compact_radius_m", 0.0)
+    if radius < target:
+        scale = float(min(4.0, target / max(radius, 1e-6)))
+    if trace is not None:
+        trace.update(radius=float(radius), scale=scale, compact=scale > 1.0)
     if scale == 1:
         centers = [np.zeros(3)] * 2
     points = []
     for pc, c in zip(clouds, centers):
-        sampled = pc.voxel_down_sample(cfg["voxel_m"])
-        if surface_clouds is not None and cfg["voxel_m"] == 0.03:
+        sampled = pc.voxel_down_sample(cfg["voxel_m"] / max(1.0, scale))
+        if scale <= 1.0 and surface_clouds is not None and cfg["voxel_m"] == 0.03:
             surface_clouds.append(sampled)
         p = np.asarray(sampled.points)
         if len(p) > cfg["limit"]:
@@ -91,7 +98,7 @@ class IndoorRegistration:
         if self.fast and hasattr(self.encoder.model, "mh_registration"):
             self.encoder.model.mh_registration.guarded_spectrum = os.getenv("CERA_FULL_EIGH") != "1"
 
-    def forward(self, raw, scale, centers, index, reverse):
+    def forward(self, raw, scale, centers, index, reverse, banks=None):
         # Reuse the backbone descriptors and LGR correspondences from this exact pass.
         captured = {}
 
@@ -105,10 +112,17 @@ class IndoorRegistration:
         a = net.backbone.register_forward_hook(descriptors)
         b = net.lgr.register_forward_hook(correspondence)
         try:
-            pose, _ = self.encoder.predict_collated(raw, 7351 + index)
+            pose, receipt = self.encoder.predict_collated(
+                raw, 7351 + index, return_bank=banks is not None
+            )
         finally:
             a.remove()
             b.remove()
+        if banks is not None:
+            # Undo normalization in the order of this pass, then unify direction.
+            u = receipt["bank"].astype(float)
+            u[:, :3, 3] = u[:, :3, 3] / scale + centers[0] - u[:, :3, :3] @ centers[1]
+            banks.append(np.linalg.inv(u) if reverse else u)
         ref, src, w = [x.cpu().numpy() for x in captured["edges"]]
         ids = np.argsort(-w, kind="stable")[:5000]
         t = pose.copy()
@@ -126,33 +140,75 @@ class IndoorRegistration:
 
     @torch.no_grad()
     def register(self, src, ref, index=0):
-        seed_all(7351 + index)
         clouds = [read_cloud(p) for p in (ref, src)]
+        self.trace = {"fallback": False}
+        result = self._run(clouds, index, self.cfg, self.trace)
+        # Only trust the fine-scale pass if the observed surfaces provide
+        # enough evidence. Fall back to the same model at its native scale.
+        if self.trace.get("compact"):
+            confidence = np.mean(self.trace["evidence"]["chosen"])
+            if confidence < self.cfg.get("compact_min_support", 0.0):
+                self.trace.update(fallback=True, unguarded=result.copy())
+                native = dict(self.cfg, compact_radius_m=0.0)
+                result = self._run(clouds, index, native, None)
+        return result
+
+    def _run(self, clouds, index, cfg, trace):
+        seed_all(7351 + index)
         cached = []
-        points, scale, centers = prepare(clouds, self.cfg, cached)
+        points, scale, centers = prepare(clouds, cfg, cached, trace)
+        compact = clouds if scale > 1.0 else None
         # Normals and surface trees do not depend on either predicted transform.
         if int(os.getenv("CERA_GRAPH_THREADS", "1")) > 1:
             with ThreadPoolExecutor(max_workers=1) as pool:
                 future = pool.submit(build_surfaces, clouds, index, cached)
-                return self.solve_pair(points, scale, centers, index, future.result, pool)
+                return self.solve_pair(points, scale, centers, index, future.result, pool, compact)
         return self.solve_pair(
-            points, scale, centers, index, lambda: build_surfaces(clouds, index, cached)
+            points, scale, centers, index, lambda: build_surfaces(clouds, index, cached), compact=compact
         )
 
-    def solve_pair(self, points, scale, centers, index, surfaces, pool=None):
+    def solve_pair(self, points, scale, centers, index, surfaces, pool=None, compact=None):
+        banks = [] if compact is not None else None
         item = dict(transform=np.eye(4, dtype=np.float32))
         for side, p in zip(("ref", "src"), points):
             item[side + "_points"] = p
             item[side + "_feats"] = np.ones((len(p), 1), np.float32)
-        raw = bound_coarse(collate(item, self.encoder.cfg))[0]
+        # Every released 3DCSR upsampling path gathers column zero only.
+        # Keep the convolution and downsampling graphs at their original width.
+        nearest = self.fast and os.getenv("CERA_FULL_UPSAMPLING") != "1"
+        raw = bound_coarse(collate(item, self.encoder.cfg, nearest_upsampling=nearest))[0]
+        if self.fast and os.getenv("CERA_REBUILD_GEOMETRY") != "1":
+            from .reuse import PairGeometry
+
+            raw["_pair_geometry"] = PairGeometry()
         with share_cover() if self.fast else nullcontext():
-            anchor, edges, local = self.forward(raw, scale, centers, index, False)
+            anchor, edges, local = self.forward(raw, scale, centers, index, False, banks)
             # The single worker finishes surface construction before using the
             # per-pair caches. It never touches Torch or the reverse inference.
             work = None
             if self.fast and pool is not None:
                 work = pool.submit(lambda: prepare_forward(surfaces(), anchor, edges, local))
-            reverse, rev_edges = self.forward(reverse_graph(raw), scale, centers[::-1], index, True)
-        return solve(
-            surfaces(), index, anchor, edges, reverse, rev_edges, local, work.result() if work else None
+            reverse, rev_edges = self.forward(
+                reverse_graph(raw), scale, centers[::-1], index, True, banks
+            )
+        geometry = surfaces()
+        result = solve(
+            geometry, index, anchor, edges, reverse, rev_edges, local, work.result() if work else None
         )
+        if compact is None:
+            if not self.cfg.get("fixed_plane_consensus", False) or local is None:
+                return result
+            from .plane_consensus import refine
+
+            ref_surface, src_surface = geometry[1]
+            refined, trace = refine(result, (edges, rev_edges, local), src_surface, ref_surface)
+            self.trace.update(plane=trace)
+            return refined
+        from .surface_rank import rank
+
+        radius = max(1e-4, self.trace["radius"])
+        x, y = [np.asarray(c.voxel_down_sample(radius / 48.0).points).copy() for c in compact[::-1]]
+        poses = np.concatenate([np.stack([result, anchor, reverse]), *banks])
+        chosen, evidence = rank(x, y, poses, radius)
+        self.trace.update(pre_rank=result.copy(), evidence=evidence, count=len(poses))
+        return chosen

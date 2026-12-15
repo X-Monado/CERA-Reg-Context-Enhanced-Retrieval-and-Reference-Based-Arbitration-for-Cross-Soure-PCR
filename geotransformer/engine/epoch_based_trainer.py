@@ -2,7 +2,6 @@ import os
 import os.path as osp
 from typing import Tuple, Dict
 
-import ipdb
 import torch
 import tqdm
 
@@ -74,10 +73,7 @@ class EpochBasedTrainer(BaseTrainer):
             return
         if not self.check_invalid_gradients():
             self.logger.error('Epoch: {}, iter: {}, invalid gradients.'.format(epoch, iteration))
-            torch.save(data_dict, 'data.pth')
-            torch.save(self.model, 'model.pth')
-            self.logger.error('Data_dict and model snapshot saved.')
-            ipdb.set_trace()
+            raise FloatingPointError("Invalid gradients detected during training")
 
     def train_epoch(self):
         if self.distributed:

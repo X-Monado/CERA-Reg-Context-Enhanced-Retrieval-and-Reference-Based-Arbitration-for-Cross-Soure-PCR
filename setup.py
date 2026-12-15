@@ -6,7 +6,7 @@ setup(
     name='cera-reg',
     packages=find_packages(),
     description='Context-enhanced retrieval and reference-based arbitration for point cloud registration',
-    version='2.5.0',
+    version='2.6.0rc1',
     ext_modules=[
         # These sources expose CPU grid subsampling / radius search only.
         # A CPU extension avoids requiring nvcc/CUDA_HOME just to rebuild the

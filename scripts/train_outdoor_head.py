@@ -44,7 +44,7 @@ def main():
         compute_overlap=False,
         use_augmentation=True,
     )
-    if min(order) < 0 or max(order) >= len(ds):
+    if len(ds) != 7772 or min(order) < 0 or max(order) >= len(ds):
         p.error("Training metadata and pair order differ")
     if args.dry_run:
         print("Training schedule validated", len(order), len(ds))
@@ -77,6 +77,8 @@ def main():
         net.outdoor_fine.load_state_dict(prior["fine"])
         opt.load_state_dict(prior["optimizer"])
         rows = prior["rows"]
+        if len(rows) > steps or [r["index"] for r in rows] != order[: len(rows)]:
+            p.error("Checkpoint progress does not match the requested schedule")
     for count, index in enumerate(order[len(rows) : steps], len(rows) + 1):
         seed_all(plan["seed"] + index)
         sample = ds[index]
@@ -107,7 +109,10 @@ def main():
             )
             tmp.replace(checkpoint)
             print(count, rows[-1], flush=True)
-    torch.save(net.outdoor_fine.state_dict(), args.output / "alternate_head.pt")
+    dest = args.output / "alternate_head.pt"
+    temp = dest.with_suffix(".tmp")
+    torch.save(net.outdoor_fine.state_dict(), temp)
+    temp.replace(dest)
 
 
 if __name__ == "__main__":

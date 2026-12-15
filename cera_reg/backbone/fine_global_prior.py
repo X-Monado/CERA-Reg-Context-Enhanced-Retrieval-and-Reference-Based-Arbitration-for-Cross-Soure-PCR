@@ -1,14 +1,13 @@
 """Global fine anchors add one predicted entry to a fixed three-prior beam.
 
-No labels/GT are read. Coarse model outputs remain fixed. This is an explicit
-experimental candidate branch, not a production replacement or Cross-PCR replica.
+The fine prior uses predicted correspondences and leaves coarse outputs fixed.
 """
 from contextvars import ContextVar
 from contextlib import contextmanager
+import os
 import numpy as np
 import torch
 import torch.nn.functional as F
-from .early_global_matching import rigid_fit
 from .evidence_matching import EvidenceScore, proposals, choose_priors, refine, value
 from .fine_prior_admission import admit
 
@@ -87,48 +86,28 @@ def fine_pool(ref,src,rf,sf):
 @torch.no_grad()
 def fine_proposals(ref,src,state):
     if not state:return []
-    r,s,v,sc2=(state[k] for k in ('r','s','centrality','second'));result=[];seeds=[]
-    ref_ids, src_ids = r.tolist(), s.tolist()
-    coords = ref[r].cpu().numpy()
-    for seed in v.argsort(descending=True).tolist():
-        # Batch the seed exclusion test. Recheck threshold ties with the original GPU norm.
-        if seeds:
-            distances = np.linalg.norm(coords[seed] - coords[seeds], axis=1)
-            limit = CONFIG['seed_separation']
-            if distances.min() < limit - 1e-5:
-                continue
-            if distances.min() <= limit + 1e-5 and any(
-                    float((ref[r[seed]] - ref[r[x]]).norm()) < limit for x in seeds):
-                continue
-        seeds.append(seed);row=sc2[seed];order=row.topk(min(CONFIG['fit_neighbors'],len(row))).indices
-        # Unique endpoints form independent rigid anchors, never duplicate padding.
-        chosen=[];seen_r=set();seen_s=set()
-        positive = (row > 0).tolist()
-        for i in order.tolist():
-            rr,ss=ref_ids[i],src_ids[i]
-            if positive[i] and rr not in seen_r and ss not in seen_s:
-                chosen.append(i);seen_r.add(rr);seen_s.add(ss)
-        if len(chosen)>=6:
-            ids=torch.tensor(chosen,device=r.device);tf,sv=rigid_fit(src[s[ids]],ref[r[ids]],row[ids]*state['weights'][ids])
-            if sv[1]>1e-5 and torch.isfinite(tf).all():result.append(tf)
-        if len(seeds)==CONFIG['seeds']:break
-    return result
+    from .seed_fits import spread, members, fit_seeds
+
+    r, s, v, sc2 = (state[k] for k in ('r', 's', 'centrality', 'second'))
+    seeds = spread(ref[r], v, CONFIG['seeds'], CONFIG['seed_separation'])
+    groups = members(sc2, seeds, CONFIG['fit_neighbors'], (r, s))
+    return fit_seeds(src[s], ref[r], sc2, seeds, groups, state['weights'])[0]
 
 
 @torch.no_grad()
-def registration(output,matcher,arms,features):
+def registration(output,matcher,arms,features,*,diagnostic=True):
     """arms: label -> (fine feature source, use global fine prior, adapted dense).
 
     One model forward is shared; every arm uses at most3 dense priors.
     Return trace information for POST-INFERENCE diagnostics only.
     """
     scorer=EvidenceScore(matcher,output);coarse=proposals(matcher,output['estimated_transform'])
-    coarse_c=[scorer(t) for t in coarse];pools={};fine={};fine_c={}
+    coarse_c=scorer.many(coarse);pools={};fine={};fine_c={}
     for label,(source,use_prior,use_dense) in arms.items():
         if use_prior and source not in pools:
             rf,sf=features[source];pool=fine_pool(output['ref_points_f'],output['src_points_f'],rf,sf)
             pools[source]=pool;fine[source]=fine_proposals(output['ref_points_f'],output['src_points_f'],pool)
-            fine_c[source]=[scorer(t) for t in fine[source]]
+            fine_c[source]=scorer.many(fine[source])
     results={};records={};cache={}
     for label,(source,use_prior,use_dense) in arms.items():
         alpha=0. if label=='reference' else .5
@@ -142,14 +121,23 @@ def registration(output,matcher,arms,features):
         dense_source=source if use_dense else 'base';rf,sf=features[dense_source]
         dense_output=dict(output,ref_feats_f=rf,src_feats_f=sf)
         best=output;quality=value(coarse_c[0],alpha);winner='baseline';dense=[]
+        if (not diagnostic and len(chosen) > 1 and rf.is_cuda and rf.dtype == torch.float32
+                and os.getenv("CERA_SERIAL_DENSE") != "1"):
+            from .dense_batch import many
+            pending = {(k, i, dense_source): t for k, i, t in chosen
+                       if (k, i, dense_source) not in cache}
+            if pending:
+                cache.update(zip(pending, many(dense_output, pending.values(), scorer)))
         for kind,i,prior in chosen:
             key=(kind,i,dense_source)
             if key not in cache:cache[key]=refine(dense_output,prior,scorer)
             candidate,info=cache[key];dense.append(dict(kind=kind,index=i,**info,
-                transform=candidate['estimated_transform'].cpu().tolist() if candidate is not None else None))
+                transform=candidate['estimated_transform'].cpu().tolist() if diagnostic and candidate is not None else None))
             if candidate is not None and value(info['components'],alpha)>quality:
                 best=candidate;quality=value(info['components'],alpha);winner=[kind,i]
         results[label]=best
+        if not diagnostic:
+            continue
         records[label]=dict(priors=[dict(kind=k,index=i,transform=t.cpu().tolist()) for k,i,t in chosen],
             dense=dense,winner=winner,coarse_transforms=[t.cpu().tolist() for t in coarse],coarse_components=coarse_c,
             fine_transforms=[t.cpu().tolist() for t in fine.get(source,[])],fine_components=fine_c.get(source,[]),

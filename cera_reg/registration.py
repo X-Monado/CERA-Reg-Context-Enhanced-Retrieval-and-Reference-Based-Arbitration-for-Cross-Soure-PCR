@@ -13,14 +13,61 @@ DEFAULT = ROOT / "configs/registration.json"
 def settings(profile, config=DEFAULT):
     if profile not in PROFILES:
         raise ValueError(f"Unknown profile {profile}")
-    cfg = json.loads(Path(config).read_text())[profile]
-    if (cfg["voxel_m"] is None) != (profile in ("3DMatch", "3DLoMatch")):
+    profiles = json.loads(Path(config).read_text())
+    if profile not in profiles:
+        raise ValueError(f"Missing profile {profile} in {config}")
+    cfg = profiles[profile]
+    if not isinstance(cfg, dict) or "voxel_m" not in cfg:
+        raise ValueError("A registration profile must specify voxel_m")
+    fragment = profile in ("3DMatch", "3DLoMatch")
+    voxel = cfg["voxel_m"]
+    if (voxel is None) != fragment:
         raise ValueError("Only 3DMatch and 3DLoMatch accept preprocessed fragments")
-    if cfg["voxel_m"] is not None and (cfg["voxel_m"] <= 0 or cfg["limit"] < 6):
-        raise ValueError("Require a positive voxel size and at least six points")
-    if profile == "Cross3DReg" and (len(cfg["neighbors"]) != 4 or min(cfg["neighbors"]) < 1):
-        raise ValueError("Expected four positive neighborhood limits")
+    if not fragment:
+        if (
+            type(voxel) not in (float, int)
+            or not np.isfinite(voxel)
+            or voxel <= 0
+            or type(cfg.get("limit")) is not int
+            or cfg["limit"] < 6
+        ):
+            raise ValueError(
+                "Require a positive finite voxel size and an integer point limit of at least six"
+            )
+    if profile == "Cross3DReg":
+        limits = cfg.get("neighbors")
+        if (
+            not isinstance(limits, list)
+            or len(limits) != 4
+            or any(type(n) is not int or n <= 0 for n in limits)
+        ):
+            raise ValueError("Expected four positive integer neighborhood limits")
+    elif cfg.get("mode") not in ("full", "no_local"):
+        raise ValueError("Expected full or no_local mode")
+    for name in ("compact_radius_m", "compact_min_support"):
+        value = cfg.get(name, 0)
+        if type(value) not in (int, float) or not np.isfinite(value) or value < 0:
+            raise ValueError(f"Invalid {name}")
+    if cfg.get("compact_min_support", 0) > 1:
+        raise ValueError("compact_min_support must be between zero and one")
+    if type(cfg.get("fixed_plane_consensus", False)) is not bool:
+        raise ValueError("fixed_plane_consensus must be a boolean")
     return cfg
+
+
+def validate_pose(pose):
+    """Require a finite, proper SE(3) matrix. A unit determinant alone permits shear."""
+    pose = np.asarray(pose)
+    if pose.shape != (4, 4) or not np.isfinite(pose).all():
+        raise ValueError("Expected a finite 4 x 4 pose")
+    r = pose[:3, :3]
+    if (
+        not np.allclose(pose[3], [0, 0, 0, 1], atol=1e-6, rtol=0)
+        or abs(np.linalg.det(r) - 1) > 1e-3
+        or not np.allclose(r.T @ r, np.eye(3), atol=1e-3, rtol=0)
+    ):
+        raise ValueError("Expected a rigid source-to-reference transformation")
+    return pose
 
 
 class Registration:
@@ -41,14 +88,8 @@ class Registration:
 
     def register(self, source, reference, index=0):
         paths = [Path(p).resolve(strict=True) for p in (source, reference)]
-        if index < 0:
-            raise ValueError("Index must be nonnegative")
-        pose = self.model.register(*paths, index)
-        if (
-            pose.shape != (4, 4)
-            or not np.isfinite(pose).all()
-            or not np.allclose(pose[3], [0, 0, 0, 1])
-            or abs(np.linalg.det(pose[:3, :3]) - 1) > 1e-3
-        ):
-            raise RuntimeError("Invalid predicted rigid transform")
-        return pose
+        if isinstance(index, bool) or not isinstance(index, (int, np.integer)) or index < 0:
+            raise ValueError("Index must be a nonnegative integer")
+        if not all(p.is_file() for p in paths):
+            raise ValueError("Point cloud inputs must be regular files")
+        return validate_pose(self.model.register(*paths, int(index)))

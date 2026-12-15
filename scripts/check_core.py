@@ -32,7 +32,7 @@ def main():
     from cera_reg.retrieval import retrieve, fused
     from cera_reg.backbone.model import create_model, load_compatible_model_state
 
-    verify_weights(ROOT / "weights/outdoor")
+    verify_weights(ROOT / "weights/outdoor", outdoor=True)
     verify_weights(ROOT / "weights")
     models, arbiter = load_scorers(ROOT / "weights")
     rng = np.random.default_rng(827)

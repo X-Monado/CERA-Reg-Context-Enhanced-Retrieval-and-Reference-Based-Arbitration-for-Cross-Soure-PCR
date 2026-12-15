@@ -1,7 +1,6 @@
 from typing import Dict
 
 import torch
-import ipdb
 from tqdm import tqdm
 
 from geotransformer.engine.base_tester import BaseTester

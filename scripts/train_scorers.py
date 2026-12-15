@@ -23,8 +23,13 @@ def load_training(manifest):
     packs, groups = [], {}
     if not rows:
         raise ValueError("Empty training manifest")
+    seen = set()
     for row in rows:
-        path = manifest.parent / row["file"]
+        name = row["file"]
+        path = manifest.parent / name
+        if Path(name).name != name or path.is_symlink() or path.suffix != ".npz" or name in seen:
+            raise ValueError("Training pack names must be unique local NPZ files")
+        seen.add(name)
         if hashlib.sha256(path.read_bytes()).hexdigest() != row["sha256"]:
             raise ValueError("Training pack checksum mismatch: " + str(path))
         with np.load(path, allow_pickle=False) as z:

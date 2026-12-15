@@ -1,0 +1,18 @@
+{
+  "arbiter.joblib": {
+    "bytes": 959609,
+    "sha256": "d3fe12b73a1af9db0b8187a4f34648020e97ef723263e822fa05f46190967360"
+  },
+  "encoder.pth.tar": {
+    "bytes": 58258152,
+    "sha256": "a72ee91695f5b9a8e911030cd6fdb32d78cb89965b440a36ed758a376edeb5b2"
+  },
+  "global_teacher.joblib": {
+    "bytes": 1846009,
+    "sha256": "5a6e25f961d2b52d8594cd3edf9d2993660bb478a0579ede7de886508c38dd6b"
+  },
+  "regional_teacher.joblib": {
+    "bytes": 1773561,
+    "sha256": "12269479b01a21e26295e555e88b1e59efed12998d1594c59c376f8aeee3c4d4"
+  }
+}

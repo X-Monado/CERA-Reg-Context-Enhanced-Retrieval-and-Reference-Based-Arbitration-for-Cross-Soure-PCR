@@ -11,7 +11,7 @@ from scipy.spatial import cKDTree
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from cera_reg.runtime import ROOT, setup
-from cera_reg.pipeline import load_scorers, configuration
+from cera_reg.pipeline import load_scorers, configuration, verify_weights
 from cera_reg.data import collate
 from cera_reg.indoor.pipeline import reverse_graph
 from cera_reg.indoor.accelerate import (
@@ -114,6 +114,7 @@ def main():
     flipped, expected = reverse_graph(graph(x, y)), graph(y, x)
     for key in ("lengths", "neighbors", "points", "subsampling", "upsampling"):
         assert all(torch.equal(a, b) for a, b in zip(flipped[key], expected[key])), key
+    verify_weights(ROOT / "weights")
     heads, _ = load_scorers(ROOT / "weights")
     fast = FrozenHeads(heads, torch.device("cuda"))
     assert set(fast.packed) == set(heads)

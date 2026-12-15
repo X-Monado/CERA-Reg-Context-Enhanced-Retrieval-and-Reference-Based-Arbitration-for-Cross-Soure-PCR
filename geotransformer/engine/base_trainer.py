@@ -10,7 +10,6 @@ import torch
 import torch.nn as nn
 import torch.distributed as dist
 from torch.utils.tensorboard import SummaryWriter
-import ipdb
 
 from geotransformer.utils.summary_board import SummaryBoard
 from geotransformer.utils.timer import Timer
@@ -252,4 +251,4 @@ class BaseTrainer(abc.ABC):
 
     @abc.abstractmethod
     def run(self):
-        raise NotImplemented
+        raise NotImplementedError

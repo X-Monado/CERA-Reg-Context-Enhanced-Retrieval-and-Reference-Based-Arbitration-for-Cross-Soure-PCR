@@ -1,7 +1,7 @@
 # Dataset layout
 
-Obtain datasets from their providers. The model archive contains no raw benchmark point clouds.
-Only load metadata and serialized fragments from trusted sources.
+Obtain datasets from their providers. The inference archive contains no raw benchmark point clouds.
+Only load metadata and serialized fragments from trusted sources. The optional scorer-training archive supplies the 80 prepared observations.
 
 | Benchmark | Provider | Root override |
 |---|---|---|

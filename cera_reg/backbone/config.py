@@ -1,10 +1,8 @@
 import os
 import os.path as osp
-import argparse
 
 from easydict import EasyDict as edict
 
-from geotransformer.utils.common import ensure_dir
 
 
 _C = edict()
@@ -48,11 +46,11 @@ _C.train.density_min_points = 512
 # instead of uniform, teaching the encoder distance-dependent sparsity (E11: 85% of
 # cross-source failures are generation failures -> feature-level, not hypothesis-level).
 _C.train.density_radial_exp = 1.5
-_C.train.density_radial_mix = 0.5  # R2: radial thinning (run8's winning recipe) 50% / uniform 50%
+_C.train.density_radial_mix = 0.5  # Mix radial and uniform thinning equally.
 # Overlap-aware augmentation (OADR axis-2): random half-space crop on one side of
 # the pair simulates the low-visibility/low-overlap regime of cross-source scans
 # (measured 3DCSR kinect-lidar overlap: median 6.3%, all pairs < 30%).
-_C.train.overlap_crop_prob = 0.0  # R2: off (run8 recipe = radial ADR only)
+_C.train.overlap_crop_prob = 0.0  # Disabled in the pretrained encoder.
 _C.train.overlap_crop_keep_min = 0.15  # keep fraction of the cropped side (log-uniform range)
 _C.train.overlap_crop_keep_max = 0.6
 
@@ -62,7 +60,7 @@ _C.train.overlap_crop_keep_max = 0.6
 # sensor-pattern simulations: spinning-LiDAR rings / depth-camera rasters /
 # line-scanner stripes, plus independent cross-structure resampling of the
 # non-thinned side (same-density, different-structure pairs).
-_C.train.structure_prob = 0.0       # R2: off (run8 recipe = radial ADR only)
+_C.train.structure_prob = 0.0       # Disabled in the pretrained encoder.
 _C.train.structure_mix_ring = 0.4
 _C.train.structure_mix_grid = 0.3
 _C.train.structure_mix_stripe = 0.3
@@ -94,11 +92,11 @@ _C.ransac.num_iterations = 1000
 _C.optim = edict()
 # fine-tuning lr for warm-start: 1e-4 drifted, 1e-5 plateaued on val after ep1;
 # 3e-5 for the radial-ADR short run to move faster without drift.
-_C.optim.lr = 1e-4  # OFFICIAL 3DMatch scratch value (verified in GeoTransformer clone config); 1e-3 in earlier smokes was 10x too high — c_loss stuck at 1.0
+_C.optim.lr = 1e-4  # Base learning rate for the encoder.
 _C.optim.lr_decay = 0.95
 _C.optim.lr_decay_steps = 1
 _C.optim.weight_decay = 1e-6
-_C.optim.max_epoch = 2  # R2 (run8+radial): resumes from run8 (epoch 1) -> one more epoch with radial ADR
+_C.optim.max_epoch = 2  # Historical encoder training setting.
 _C.optim.grad_acc_steps = 1
 
 _C.backbone = edict()
@@ -201,7 +199,7 @@ _C.coarse_loss.negative_margin = 1.4
 _C.coarse_loss.positive_optimal = 0.1
 _C.coarse_loss.negative_optimal = 1.4
 _C.coarse_loss.log_scale = 24
-# Overlap-aware coarse supervision (SR-Net-style "宽进严管"): lower the positive
+# Overlap-aware coarse supervision (inspired by SR-Net): lower the positive
 # threshold so that true low-overlap superpoint correspondences (0.05-0.1, the
 # un-supervised dead zone that dominates cross-source pairs with measured 6.3%
 # median overlap) enter the positive set, while the o^kappa power weighting

@@ -1,0 +1,14 @@
+{
+  "alternate_head.pt": {
+    "bytes": 218590,
+    "sha256": "401ed20e2e171fd5d2050e6f8c723cbb801185261a7f85beda5e81f406372b7c"
+  },
+  "encoder.pt": {
+    "bytes": 58468404,
+    "sha256": "bbe7d4314a2feac16fc8b2d68511fd5fc07f5e63f643ad4c791ac937f67b8864"
+  },
+  "selectors.joblib": {
+    "bytes": 643229,
+    "sha256": "a3cc660f78a40fc7df2ff5e8d84ed0da96275e26513b761519635dbb1028e48c"
+  }
+}

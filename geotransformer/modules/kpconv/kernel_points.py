@@ -196,7 +196,7 @@ def spherical_Lloyd(
         if verbose:
             print('iter {:5d} / max move = {:f}'.format(iter, np.max(np.linalg.norm(moves, axis=1))))
             if warning:
-                print('{:}WARNING: at least one point has no cell{:}'.format(bcolors.WARNING, bcolors.ENDC))
+                print('At least one kernel point has no cell.')
         if verbose > 1:
             plt.clf()
             plt.scatter(X[:, 0], X[:, 1], c=cell_inds, s=20.0, marker='.', cmap=plt.get_cmap('tab20'))

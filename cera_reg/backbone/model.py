@@ -235,12 +235,20 @@ class DCRFormer(nn.Module):
         output_dict['ref_points'] = ref_points
         output_dict['src_points'] = src_points
 
-        ref_point_to_node, ref_node_masks, ref_node_knn_indices, ref_node_knn_masks = point_to_node_partition(
-            ref_points_f, ref_points_c, self.num_points_in_patch
-        )
-        src_point_to_node, src_node_masks, src_node_knn_indices, src_node_knn_masks = point_to_node_partition(
-            src_points_f, src_points_c, self.num_points_in_patch
-        )
+        pair = None if self.training else data_dict.get("_pair_geometry")
+        if pair is not None:
+            ref_patch, src_patch = pair.partition(
+                point_to_node_partition, ref_points_f, ref_points_c, src_points_f, src_points_c,
+                self.num_points_in_patch)
+            _, ref_node_masks, ref_node_knn_indices, ref_node_knn_masks = ref_patch
+            _, src_node_masks, src_node_knn_indices, src_node_knn_masks = src_patch
+        else:
+            ref_point_to_node, ref_node_masks, ref_node_knn_indices, ref_node_knn_masks = point_to_node_partition(
+                ref_points_f, ref_points_c, self.num_points_in_patch
+            )
+            src_point_to_node, src_node_masks, src_node_knn_indices, src_node_knn_masks = point_to_node_partition(
+                src_points_f, src_points_c, self.num_points_in_patch
+            )
 
         ref_padded_points_f = torch.cat([ref_points_f, torch.zeros_like(ref_points_f[:1])], dim=0)
         src_padded_points_f = torch.cat([src_points_f, torch.zeros_like(src_points_f[:1])], dim=0)
@@ -285,7 +293,7 @@ class DCRFormer(nn.Module):
 
         ref_feats_c_enhanced, src_feats_c_enhanced = self.transformer(
             ref_points_c.unsqueeze(0), src_points_c.unsqueeze(0),
-            ref_feats_c_input, src_feats_c_input,
+            ref_feats_c_input, src_feats_c_input, geometry=pair,
         )
         ref_feats_c_norm = F.normalize(ref_feats_c_enhanced.squeeze(0), p=2, dim=1)
         src_feats_c_norm = F.normalize(src_feats_c_enhanced.squeeze(0), p=2, dim=1)

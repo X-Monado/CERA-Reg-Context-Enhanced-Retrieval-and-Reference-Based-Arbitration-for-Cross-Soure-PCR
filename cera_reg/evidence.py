@@ -1,8 +1,6 @@
 """Adopted CERA-Reg implementation; source mapping is in provenance/."""
 import numpy as np
 import torch
-import torch.nn.functional as F
-import time
 from scipy.spatial import cKDTree
 from .retrieval import fused, cover_indices
 

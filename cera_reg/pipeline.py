@@ -1,12 +1,11 @@
-"""Inference for the frozen manuscript model. No labels enter pose selection."""
+"""Frozen encoder and evidence scoring for indoor registration."""
 
 from pathlib import Path
 from copy import deepcopy
-import hashlib
-import json
 import numpy as np
 import torch
 import joblib
+from .assets import verify_weights
 from .backbone.config import make_cfg
 from .backbone.model import create_model, load_compatible_model_state
 from .backbone.retrieval_supervision import indoor_retrieval_config
@@ -26,22 +25,8 @@ from .arbitration import choose
 
 
 def configuration():
-    # Load the frozen manuscript profile; the legacy helper name is retained for checkpoint parity.
+    # Keep the encoder configuration compatible with the released state dictionary.
     return indoor_retrieval_config(deepcopy(make_cfg()))
-
-
-def verify_weights(folder):
-    folder = Path(folder)
-    manifest = json.loads((folder / "manifest.json").read_text())
-    for name, entry in manifest.items():
-        p = folder / name
-        with p.open("rb") as stream:
-            h = hashlib.sha256()
-            for chunk in iter(lambda: stream.read(2**20), b""):
-                h.update(chunk)
-        if h.hexdigest() != entry["sha256"]:
-            raise ValueError(f"Weight checksum mismatch: {p}")
-    return manifest
 
 
 def load_scorers(folder):
@@ -93,7 +78,7 @@ class CERAReg:
                 "CUDA is unavailable. CPU scorer checks can be run with scripts/check_core.py."
             )
         folder = Path(weights) if weights else Path(__file__).resolve().parents[1] / "weights"
-        self.manifest = verify_weights(folder)
+        self.manifest = verify_weights(folder, outdoor=False)
         self.cfg = configuration()
         seed_all(8351)
         self.model = create_model(self.cfg).to(self.device)
@@ -105,11 +90,12 @@ class CERAReg:
 
             install(self.model)
         from .indoor.accelerate import FrozenHeads
+
         models, self.arbiter = load_scorers(folder)
         self.models = FrozenHeads(models, self.device)
 
     @torch.no_grad()
-    def predict_collated(self, raw, seed=7351):
+    def predict_collated(self, raw, seed=7351, return_bank=False):
         """Return src->ref in processing coordinates; raw contains collated points."""
         batch = move(raw, self.device)
         batch["transform"] = torch.eye(4, device=self.device)
@@ -126,10 +112,12 @@ class CERAReg:
         context = fused(output)
         raw_pairs = retrieve(output["ref_points_f"], output["src_points_f"], *context, 8)
         baseline, _ = reference_predict(output, masks["ref"], masks["src"], context, raw_pairs)
-        bank = generate(output, raw_pairs)[0].cpu().numpy()
+        bank = generate(output, raw_pairs, poses_only=True)[0].cpu().numpy()
         poses = np.concatenate([bank, baseline["C1"]["estimated_transform"].cpu().numpy()[None]])
-        global_x, regional_x = coupled_features(output, poses)
+        global_x, regional_x = coupled_features(output, poses, context)
         pose, receipt = select_pose(poses, global_x, regional_x, self.models, self.arbiter)
+        if return_bank:
+            receipt["bank"] = poses
         return pose, receipt
 
     def register(
@@ -189,4 +177,13 @@ class CERAReg:
         )
         return pose, receipt
 
-__all__ = ["CERAReg", "features", "regional", "configuration", "select_pose", "verify_weights", "load_scorers"]
+
+__all__ = [
+    "CERAReg",
+    "features",
+    "regional",
+    "configuration",
+    "select_pose",
+    "verify_weights",
+    "load_scorers",
+]

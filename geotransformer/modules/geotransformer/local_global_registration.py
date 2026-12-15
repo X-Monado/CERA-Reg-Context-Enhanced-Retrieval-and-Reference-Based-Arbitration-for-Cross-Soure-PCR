@@ -102,6 +102,11 @@ class LocalGlobalRegistration(nn.Module):
             batch_src_corr_points (Tensor): (B, K, 3), padded with zeros.
             batch_corr_scores (Tensor): (B, K), padded with zeros.
         """
+        # Only float32 inference uses the packed gather. Each row reads its
+        # original chunk in order and uses the extra zero row for padding.
+        if (chunks and not torch.is_grad_enabled() and ref_corr_points.is_cuda
+                and ref_corr_points.dtype == src_corr_points.dtype == corr_scores.dtype == torch.float32):
+            return _pack_chunks(ref_corr_points, src_corr_points, corr_scores, chunks)
         batch_size = len(chunks)
         indices = torch.cat([torch.arange(x, y) for x, y in chunks], dim=0).cuda()
         ref_corr_points = ref_corr_points[indices]  # (total, 3)
@@ -234,3 +239,16 @@ class LocalGlobalRegistration(nn.Module):
         )
 
         return ref_corr_points, src_corr_points, corr_scores, estimated_transform
+
+
+def _pack_chunks(ref, src, weights, chunks):
+    bounds = np.asarray(chunks, dtype=np.int64)
+    lengths = bounds[:, 1] - bounds[:, 0]
+    offset = np.arange(lengths.max(), dtype=np.int64)
+    ids = np.where(offset < lengths[:, None], bounds[:, :1] + offset, len(weights))
+    take = torch.from_numpy(ids).to(weights.device)
+
+    def gather(x):
+        return torch.cat((x, x.new_zeros((1, *x.shape[1:]))))[take]
+
+    return gather(ref), gather(src), gather(weights)

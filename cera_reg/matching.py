@@ -1,9 +1,5 @@
 """Adopted CERA-Reg implementation; source mapping is in provenance/."""
 
-import numpy as np
-import torch
-import torch.nn.functional as F
-import time
 from .retrieval import EarlySpatialMatching, anchor_indices
 from .sparse_support import refined_bank
 

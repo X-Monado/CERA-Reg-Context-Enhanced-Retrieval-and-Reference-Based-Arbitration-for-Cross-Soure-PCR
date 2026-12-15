@@ -1,8 +1,5 @@
 """Adopted CERA-Reg implementation; source mapping is in provenance/."""
 import numpy as np
-import torch
-import torch.nn.functional as F
-import time
 from sklearn.ensemble import HistGradientBoostingRegressor, HistGradientBoostingClassifier
 from .regional import paired, targets
 

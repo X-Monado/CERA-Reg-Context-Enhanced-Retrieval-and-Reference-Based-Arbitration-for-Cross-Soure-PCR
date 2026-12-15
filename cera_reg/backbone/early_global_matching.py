@@ -3,8 +3,6 @@
 Inspired by SC2-PCR/Cross-PCR, not reproductions. No transform labels are read.
 """
 import numpy as np
-from scipy.spatial import cKDTree
-import os
 import torch
 from torch import nn
 import torch.nn.functional as F
@@ -82,7 +80,7 @@ def sparse_proposals(matcher,baseline_transform,seed_budget=12):
     return [proposals[int(i)] for i in order],dict(proposals=len(proposals),best_coarse_score=max(scores))
 
 
-def dense_matches(reference,source,ref_features,src_features,transform,radius=.3,neighbors=128):
+def dense_matches(reference,source,ref_features,src_features,transform,radius=.3,neighbors=128,*,normalized=None):
     """All fine queries, prior-radius spatial candidates, bounded nearest budget.
 
     Bidirectional maxima use all considered pairs, not just retained row winners.
@@ -91,20 +89,24 @@ def dense_matches(reference,source,ref_features,src_features,transform,radius=.3
     aligned=source@transform[:3,:3].T+transform[:3,3]
     from ..indoor.accelerate import dense_neighbors
     distances,indices=dense_neighbors(reference,aligned,neighbors,radius)
-    rf=F.normalize(ref_features,dim=1);sf=F.normalize(src_features,dim=1)
+    if normalized is None:
+        rf, sf = F.normalize(ref_features, dim=1), F.normalize(src_features, dim=1)
+    else:
+        rf, sf = normalized
     padded=torch.cat([sf,torch.zeros_like(sf[:1])]);column_best=sf.new_full((len(sf)+1,),-1e4)
     row_scores=[];row_indices=[];row_cosines=[]
-    for start in range(0,len(reference),512):
-        ids=indices[start:start+512]
-        distance=distances[start:start+512]
-        cosine=(rf[start:start+512,None]*padded[ids]).sum(-1)
+    tile = 2048 if reference.is_cuda else 512
+    for start in range(0,len(reference),tile):
+        ids=indices[start:start+tile]
+        distance=distances[start:start+tile]
+        cosine=(rf[start:start+tile,None]*padded[ids]).sum(-1)
         score=(cosine-.1*distance/radius).masked_fill(ids==len(sf),-1e4)
         column_best.scatter_reduce_(0,ids.flatten(),score.flatten(),reduce='amax',include_self=True)
         best,local=score.max(1);chosen=ids.gather(1,local[:,None]).flatten()
         row_scores.append(best);row_indices.append(chosen);row_cosines.append(cosine.gather(1,local[:,None]).flatten())
     score=torch.cat(row_scores);cols=torch.cat(row_indices);cos=torch.cat(row_cosines)
     valid=(cols<len(sf))&(score>-100)&(score>=column_best[cols]-1e-6)
-    rows=valid.nonzero().flatten();cols=cols[valid];weight=((cos[valid]+1)/2).clamp(min=1e-4)
+    rows=valid.nonzero().flatten();cols=cols[rows];weight=((cos[rows]+1)/2).clamp(min=1e-4)
     if len(rows)>4096:
         selected=weight.topk(4096).indices;rows=rows[selected];cols=cols[selected];weight=weight[selected]
     capped=float(torch.isfinite(distances[:,-1]).double().mean()) if len(source)>=neighbors else 0.

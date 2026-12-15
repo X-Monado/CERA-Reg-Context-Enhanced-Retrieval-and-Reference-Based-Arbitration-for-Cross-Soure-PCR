@@ -2,10 +2,8 @@ import os
 import os.path as osp
 from typing import Tuple, Dict
 
-import ipdb
 import torch
 import tqdm
-from IPython import embed
 
 from geotransformer.engine.base_trainer import BaseTrainer
 from geotransformer.utils.torch import to_cuda
@@ -99,10 +97,7 @@ class IterBasedTrainer(BaseTrainer):
             return
         if not self.check_invalid_gradients():
             self.logger.error('Iter: {}, invalid gradients.'.format(iteration))
-            torch.save(data_dict, 'data.pth')
-            torch.save(self.model, 'model.pth')
-            self.logger.error('Data_dict and model snapshot saved.')
-            ipdb.set_trace()
+            raise FloatingPointError("Invalid gradients detected during training")
 
     def inference(self):
         self.set_eval_mode()

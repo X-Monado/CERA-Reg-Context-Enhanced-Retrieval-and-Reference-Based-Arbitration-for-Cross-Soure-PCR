@@ -233,7 +233,7 @@ def build_options(original, margin, fusion, fixed):
         trials, base_signal = original(views, predictions, anchor, alternate, poses, rank)
         selected = selector(dict(scores=base_signal[1:].tolist()), margin, fusion, fixed)
         start = trials[selected]
-        replacements = [path(views, start, m) for m in MODES[:3]] + [symmetric(views, start)]
+        replacements = paths(views, [start] * 3, MODES[:3]) + [symmetric(views, start)]
         ref = np.asarray([start] + replacements)
         e = verify(views, ref, 0.52)
         changes = e - e[:1]
@@ -360,10 +360,12 @@ def hybrid_pool_options(views, predictions, anchor, alternate, poses, rank):
     quality = g[:, :, 0, 0].min(1) + 0.35 * g[:, :, 0, 1].min(1)
     order = np.argsort(-quality[1:], kind="stable")[:3] + 1
     # A joint fit, plus targeted rotation/translation options on the best seed.
-    polished = [path(views, picks[j], "joint") for j in order]
-    if len(order):
-        seed = picks[order[0]]
-        polished.extend(path(views, seed, mode) for mode in ("rotation", "translation"))
+    seeds = [picks[j] for j in order]
+    modes = ["joint"] * len(seeds)
+    if seeds:
+        seeds.extend([seeds[0], seeds[0]])
+        modes.extend(("rotation", "translation"))
+    polished = paths(views, seeds, modes)
     trials = np.concatenate((picks, np.asarray(polished))) if polished else picks
     return trials, hybrid_pool_features(views, predictions, trials)
 
@@ -376,7 +378,7 @@ def clipped_translation(pose, base, cap=0.12):
     return result
 
 
-def joint_replay_measure(views, base, modes):
+def joint_replay_measure(views, base, modes, *, fitted_cache=None):
     if any(side is None for side in views):
         return {}
     held = {}
@@ -386,9 +388,12 @@ def joint_replay_measure(views, base, modes):
         held[name] = [fit_step(views, base, 0.75, name, k, pairs=pairs) for k in range(3)]
     if "stable" in modes:
         held["stable"] = [clipped_translation(p, base) for p in held["rotation"]]
-    fitted = {name: path(views, base, name) for name in modes if name != "stable"}
+    active = [name for name in modes if name != "stable"]
+    fitted = dict(zip(active, paths(views, [base] * len(active), active)))
     if "stable" in modes:
         fitted["stable"] = clipped_translation(fitted["rotation"], base)
+    if fitted_cache is not None:
+        fitted_cache.update(fitted)
     names = list(fitted)
     poses = np.stack([base] + [fitted[name] for name in names])
     evidence = refinement_check(views, poses)
@@ -633,6 +638,12 @@ def correspondences(views, pose, radius):
     d, i = search.nearest(x, y, pose, a, radius)
     reverse = (y["points"] - t) @ r
     _, j = search.nearest(y, x, pose, reverse, radius, inverse=True)
+    return _mutual(views, pose, radius, a, d, i, reverse, j)
+
+
+def _mutual(views, pose, radius, a, d, i, reverse, j):
+    x, y = views
+    r = pose[:3, :3]
     # Rigid motion gives the same distance in either frame. Fall back for
     # nonrigid inputs whose reverse query is unexpectedly out of bounds.
     missing = (d < radius) & (j[i] == -1)
@@ -703,6 +714,35 @@ def refinement_check(views, poses):
                     np.take(kernels, idx, axis=2), axis=2, weights=a["weight"][idx]
                 )
     return result
+
+
+def paths(views, seeds, modes):
+    """Evaluate independent fits together, retaining their original order and radii."""
+    if len(seeds) != len(modes):
+        raise ValueError("One mode is required per seed")
+    if len(seeds) < 2 or len({p.dtype for p in seeds}) != 1:
+        return [path(views, p, m) for p, m in zip(seeds, modes)]
+    current = list(seeds)
+    x, y = views
+    for radius in (0.85, 0.55, 0.35):
+        # Coincident seeds share observations, even when their active DOFs differ.
+        distinct, unique = {}, []
+        rows = []
+        for p in current:
+            row = distinct.setdefault(p.tobytes(), len(distinct))
+            if row == len(unique):
+                unique.append(p)
+            rows.append(row)
+        poses = np.stack(unique)
+        fwd = np.stack([x["points"] @ p[:3, :3].T + p[:3, 3] for p in poses])
+        rev = np.stack([(y["points"] - p[:3, 3]) @ p[:3, :3] for p in poses])
+        d, i = search.batch_nearest(x, y, poses, fwd, radius)
+        _, j = search.batch_nearest(y, x, poses, rev, radius, inverse=True)
+        pairs = [_mutual(views, p, radius, *obs)
+                 for p, obs in zip(poses, zip(fwd, d, i, rev, j))]
+        current = [fit_step(views, p, radius, mode, pairs=pairs[row])
+                   for p, mode, row in zip(current, modes, rows)]
+    return current
 
 
 def path(views, seed, mode):

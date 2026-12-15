@@ -1,6 +1,7 @@
 """Cross3DReg inference. Both heads process the same pair and share its encoder."""
 
 import json
+from copy import deepcopy
 from contextlib import nullcontext
 from concurrent.futures import Future, ThreadPoolExecutor
 import joblib
@@ -136,7 +137,7 @@ class OutdoorRegistration:
         setup()
         self.cfg = cfg
         weights = ROOT / "weights/outdoor"
-        verify_weights(weights)
+        verify_weights(weights, outdoor=True)
         model_cfg = EasyDict(json.loads((ROOT / "configs/outdoor_model.json").read_text()))
         net = create_model(model_cfg)
         net.outdoor_fine = LocalSelfAttentionFineMatching(coordinate_scale=SCALE, use_metric=True)
@@ -146,6 +147,12 @@ class OutdoorRegistration:
             {k: v.cpu().clone() for k, v in net.outdoor_fine.state_dict().items()},
             torch.load(weights / "alternate_head.pt", map_location="cpu", weights_only=True),
         ]
+        # Retain the two frozen fine heads on-device. No data-dependent
+        # tensors survive a pair. Unsupported backends keep the original path.
+        self.alternate = None
+        if self.net.registration_backend == "lgr":
+            self.alternate = deepcopy(net.outdoor_fine)
+            self.alternate.load_state_dict(self.states[1])
         self.backend = FrozenBackend(joblib.load(weights / "selectors.joblib"))
 
     @torch.no_grad()
@@ -180,6 +187,40 @@ class OutdoorRegistration:
             )
 
     def hypotheses(self, data, index, probes):
+        net = self.net
+        if self.alternate is None or net.training:
+            return self._separate_passes(data, index, probes)
+        predictions, pools, patches = [], [], []
+        for head in (net.outdoor_fine, self.alternate):
+            steps, incoming = [], []
+            handles = [
+                net.lgr.procrustes.register_forward_hook(lambda _, args, x: steps.append(x)),
+                net.lgr.register_forward_pre_hook(lambda _, args: incoming.append(args)),
+            ]
+            try:
+                if not predictions:
+                    handles.append(head.register_forward_pre_hook(lambda _, args: patches.append(args)))
+                    pred = net(data)
+                    node_scores = incoming[0][-1]
+                else:
+                    # The same coarse patch ordering, masks and scores feed
+                    # both heads. Only affinity, transport and LGR differ.
+                    _, _, rm, sm, rp, sp = patches[0]
+                    scores = net.optimal_transport(head(*patches[0]), rm, sm)
+                    ref, src, w, pose = net.lgr(rp, sp, rm, sm, scores[:, :-1, :-1], node_scores)
+                    pred = dict(predictions[0], matching_scores=scores, ref_corr_points=ref,
+                                src_corr_points=src, corr_scores=w, estimated_transform=pose)
+            finally:
+                for handle in handles:
+                    handle.remove()
+            if isinstance(probes, Future):
+                probes = probes.result()
+            pools.append(capped_pool(net, pred, steps, incoming[0], index,
+                                     self.backend.heads, self.backend.direction, probes))
+            predictions.append(pred)
+        return predictions, pools
+
+    def _separate_passes(self, data, index, probes):
         net = self.net
         steps, incoming = [], []
         a = net.lgr.procrustes.register_forward_hook(lambda _, args, x: steps.append(x))

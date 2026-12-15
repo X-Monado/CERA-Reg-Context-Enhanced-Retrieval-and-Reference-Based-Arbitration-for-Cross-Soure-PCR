@@ -1,5 +1,6 @@
 """Build spatially diverse hypotheses and rank them with directional probes."""
 
+import os
 import numpy as np
 from scipy.spatial import cKDTree
 import torch
@@ -21,18 +22,22 @@ def preserve(pose):
     return sorted(first.tolist())
 
 
-def local_early(lgr, captured, a, b, w):
+def local_early(lgr, captured, a, b, w, densities=None, *, defer=False):
     initial = captured[0].reshape(-1, 4, 4)
     d = residuals(a, b, initial) / SCALE
     score = []
-    densities = [cell_weights(p)[0] for p in (a, b)]
+    if densities is None:
+        densities = [cell_weights(p)[0] for p in (a, b)]
     for rad in (0.45, 0.8, 1.5):
         support = (1 - (d / rad).square()).clamp_min(0)
         for density in densities:
             weight = density * w.sqrt()
             score.append(support @ weight / weight.sum().clamp_min(1e-8))
-    ids = list(dict.fromkeys(j for s in score for j in s.topk(min(8, len(s))).indices.tolist()))
+    ranks = torch.cat([s.topk(min(8, len(s))).indices for s in score])
+    ids = list(dict.fromkeys(ranks.tolist()))
     selected = initial[ids]
+    if defer:
+        return selected, initial, len(ids)
     # Stress the truncation explicitly. Initial pose and all updates are retained.
     path = [selected]
     weight = (densities[0] * densities[1] * w).clamp_min(1e-12).sqrt()
@@ -72,23 +77,49 @@ def reserve_edges(lgr, inputs, a, b, w):
     return balanced_pairs(joined)
 
 
-def support_bank(lgr, seeds, a, b, w):
+def support_bank(lgr, seeds, a, b, w, densities=None, *, defer=False):
     if not len(seeds):
         return seeds
     # Use separate preselection lists by residual radius and endpoint side.
     d = residuals(a, b, seeds) / SCALE
     indices = []
-    densities = [cell_weights(p)[0] for p in (a, b)]
+    if densities is None:
+        densities = [cell_weights(p)[0] for p in (a, b)]
     for radius in RADII:
         kernel = (1 - (d / radius).square()).clamp_min(0)
         for weight in densities:
-            indices.extend((kernel @ weight).topk(min(8, len(seeds))).indices.tolist())
-    initial = seeds[list(dict.fromkeys(indices))]
+            indices.append((kernel @ weight).topk(min(8, len(seeds))).indices)
+    initial = seeds[list(dict.fromkeys(torch.cat(indices).tolist()))]
     weight = (densities[0] * densities[1] * w).clamp_min(1e-12).sqrt()
+    if defer:
+        return initial
     paths = [initial]
     for r in (0.9, 0.65, 0.45):
         paths.append(refit(lgr, paths[-1], a, b, weight, r))
     return torch.cat(paths)
+
+
+def _joint_updates(lgr, initial, evidence):
+    """Share small SVD transfers across four independent refinement paths."""
+    from ..group_fit import fit_blocks
+    active = [k for k in initial if len(initial[k])]
+    tracks = {k: [seeds] for k, seeds in initial.items()}
+    # The reserve path has different points. The others have different radii.
+    schedule = {"earlier": (1.2, 0.8, 0.5)}
+    for step in range(3):
+        blocks, valid = [], []
+        for key in active:
+            x, y, mass = evidence[key]
+            poses = tracks[key][-1]
+            radius = schedule.get(key, (0.9, 0.65, 0.45))[step]
+            d = residuals(x, y, poses) / SCALE
+            weight = (1 - (d / radius).square()).clamp_min(0).square() * mass
+            valid.append((weight > 0).sum(1) >= 3)
+            blocks.append((x.expand(len(poses), -1, -1), y.expand(len(poses), -1, -1), weight))
+        updates = fit_blocks(blocks, lgr.procrustes.eps, lgr.procrustes.weight_thresh)
+        for key, ok, fit in zip(active, valid, updates):
+            tracks[key].append(torch.where(ok[:, None, None], fit, tracks[key][-1]))
+    return {k: torch.cat(v) for k, v in tracks.items()}
 
 
 def candidate_bank(net, pred, captured, inputs, seed):
@@ -98,15 +129,26 @@ def candidate_bank(net, pred, captured, inputs, seed):
         empty = baseline[:0]
         return {"baseline": baseline, **{k: empty for k in STAGES[1:]}}, {}, names
     out = {"baseline": baseline}
-    local, all_initial, local_count = local_early(net.lgr, captured, a, b, w)
+    densities = [cell_weights(p)[0] for p in (a, b)]
+    grouped = (a.is_cuda and a.dtype == torch.float32 and not torch.is_grad_enabled()
+               and os.getenv("CERA_SERIAL_UPDATES") != "1")
+    local, all_initial, local_count = local_early(net.lgr, captured, a, b, w, densities, defer=grouped)
     out["earlier"] = local
     grid = cross_grid_seeds(net.lgr, a, b, w, seed, per_cell=8, draws=8192, max_seeds=1024)
     graph, _ = compatibility_seeds(net.lgr, a, b, w)
     aa, bb, ww = reserve_edges(net.lgr, inputs, a, b, w)
     additional, _ = compatibility_seeds(net.lgr, aa, bb, ww)
-    out["grid"] = support_bank(net.lgr, grid, a, b, w)
-    out["compatibility"] = support_bank(net.lgr, graph, a, b, w)
-    out["reserve"] = support_bank(net.lgr, additional, aa, bb, ww)
+    out["grid"] = support_bank(net.lgr, grid, a, b, w, densities, defer=grouped)
+    out["compatibility"] = support_bank(net.lgr, graph, a, b, w, densities, defer=grouped)
+    reserve_density = [cell_weights(p)[0] for p in (aa, bb)] if len(additional) else None
+    out["reserve"] = support_bank(net.lgr, additional, aa, bb, ww, reserve_density, defer=grouped)
+    if grouped:
+        shared = (a, b, (densities[0] * densities[1] * w).clamp_min(1e-12).sqrt())
+        evidence = {k: shared for k in ("earlier", "grid", "compatibility")}
+        if reserve_density:
+            mass = (reserve_density[0] * reserve_density[1] * ww).clamp_min(1e-12).sqrt()
+            evidence["reserve"] = (aa, bb, mass)
+        out.update(_joint_updates(net.lgr, {k: out[k] for k in STAGES[1:]}, evidence))
     audit = dict(
         initial=all_initial,
         grid=grid,
@@ -225,13 +267,19 @@ def probe_scores(pred, candidates, views=None):
         distance, near = tree.query(moved, distance_upper_bound=3.1)
         near[~np.isfinite(distance)] = -1
         plane = np.abs(((moved - cloud[near]) * normals[near]).sum(2))
+        # Responses depend on distance and the radius only. The three
+        # held-out regions use different masks on these same values.
+        kernels = []
+        near_smooth = smooth[near]
+        for radius in (0.55, 1.0, 1.7):
+            support = np.clip(1 - (distance / radius) ** 2, 0, 1)
+            planar = support * np.clip(1 - (plane / (radius / 2)) ** 2, 0, 1) * near_smooth
+            kernels.append((support, planar))
         for part in range(3):
             group = blocks == part
             # All candidates face the same reference mask, set by the native pose.
             common = group & (distance[0] < 3.0)
-            for radius in (0.55, 1.0, 1.7):
-                support = np.clip(1 - (distance / radius) ** 2, 0, 1)
-                planar = support * np.clip(1 - (plane / (radius / 2)) ** 2, 0, 1) * smooth[near]
+            for support, planar in kernels:
                 for values in (support, planar):
                     out.append(values[:, group].mean(1) if group.any() else np.zeros(len(r)))
                     out.append(values[:, common].mean(1) if common.any() else np.zeros(len(r)))
@@ -249,6 +297,18 @@ def balanced_pairs(pred):
     a, b, w = (pred[k] for k in ("src_corr_points", "ref_corr_points", "corr_scores"))
     if len(a) == 0:
         return a, b, w
+    # Lexicographic order is part of seeded sampling. NumPy lexsort preserves
+    # full float coordinates without the many CUDA passes of unique(dim=0).
+    if a.is_cuda and a.dtype == b.dtype == w.dtype == torch.float32 and not torch.is_grad_enabled():
+        values = torch.cat((a, b, w[:, None]), 1).cpu().numpy()
+        if np.isfinite(values).all():
+            order = np.lexsort(values[:, 5::-1].T)
+            rows = values[order]
+            start = np.r_[0, 1 + np.flatnonzero((rows[1:, :6] != rows[:-1, :6]).any(1))]
+            weights = np.maximum(np.maximum.reduceat(rows[:, 6], start), 0.)
+            pairs = torch.from_numpy(rows[start, :6].copy()).to(a.device, non_blocking=True)
+            scores = torch.from_numpy(weights).to(a.device, non_blocking=True)
+            return pairs[:, :3], pairs[:, 3:], scores
     pair, inv = torch.unique(torch.cat([a, b], 1), dim=0, return_inverse=True)
     confidence = w.new_zeros(len(pair)).scatter_reduce_(0, inv, w, reduce="amax")
     return pair[:, :3], pair[:, 3:], confidence
@@ -297,7 +357,9 @@ def cell_ids(x):
 
 def balanced_edges(src, ref, confidence, budget=384, cell_cap=12, pair_cap=3):
     """Constrain quotas on both sensors and on each individual pair of cells."""
-    src_ids, ref_ids = cell_ids(src).tolist(), cell_ids(ref).tolist()
+    # Equality is all the quotas use. XYZ tuples avoid four 3-D sorts.
+    coords = torch.floor(torch.cat((src, ref)) / (CELL_M * SCALE)).tolist()
+    src_ids, ref_ids = list(map(tuple, coords[:len(src)])), list(map(tuple, coords[len(src):]))
     order = confidence.argsort(descending=True, stable=True).tolist()
     src_total, ref_total, pair_total = {}, {}, {}
     chosen = []
@@ -320,10 +382,10 @@ def compatibility_seeds(lgr, src, ref, confidence):
     if len(keep) < 3:
         return src.new_empty((0, 4, 4)), keep
     da, db = torch.cdist(a, a) / SCALE, torch.cdist(b, b) / SCALE
-    sa, sb = cell_ids(a), cell_ids(b)
+    sa, sb = (torch.floor(x / (CELL_M * SCALE)) for x in (a, b))
     mismatch = (da - db).abs()
     valid = (da >= 5) & (db >= 5) & (mismatch < 0.9)
-    valid &= (sa[:, None] != sa[None]) & (sb[:, None] != sb[None])
+    valid &= (sa[:, None] != sa[None]).any(-1) & (sb[:, None] != sb[None]).any(-1)
     # Use both endpoint geometry and confidence but avoid promoting the densest region alone.
     compatibility = torch.exp(-0.5 * (mismatch / 0.45).square()) * valid
     baseline_weight = torch.minimum(da, db).clamp(max=22) / 22
@@ -347,8 +409,16 @@ def compatibility_seeds(lgr, src, ref, confidence):
     triples = torch.stack([anchor.expand_as(best), u.gather(1, best), v.gather(1, best)], -1)[accepted]
     if not len(triples):
         return src.new_empty((0, 4, 4)), keep
-    triples = torch.unique(triples.sort(dim=1).values, dim=0)
+    triples = _unique_triples(triples.sort(dim=1).values, len(a))
     return lgr.procrustes(a[triples], b[triples]), keep
+
+
+def _unique_triples(t, n):
+    """Lexicographic order on the exact integer domain [0,n) cubed."""
+    if n <= 0 or n > 2**21:
+        return torch.unique(t, dim=0)
+    rows = torch.unique((t[:, 0] * n + t[:, 1]) * n + t[:, 2], sorted=True)
+    return torch.stack((rows // (n*n), (rows // n) % n, rows % n), 1)
 
 
 def grids(x):
@@ -356,7 +426,14 @@ def grids(x):
 
 
 def cell_weights(x):
-    _, ids, counts = torch.unique(grids(x), dim=0, return_inverse=True, return_counts=True)
+    # Pack only bounded integer cells. The CPU helper falls back to a full
+    # row comparison if a coordinate exceeds its exact packing range.
+    cells = grids(x)
+    if x.is_cuda:
+        _, inv, freq = search.cells(cells.cpu().numpy(), return_inverse=True, return_counts=True)
+        ids, counts = (torch.from_numpy(t).to(x.device, non_blocking=True) for t in (inv, freq))
+    else:
+        _, ids, counts = torch.unique(cells, dim=0, return_inverse=True, return_counts=True)
     return 1.0 / counts[ids].float(), ids, len(counts)
 
 
@@ -364,16 +441,18 @@ def cross_grid_seeds(lgr, a, b, w, seed, *, per_cell=4, draws=4096, max_seeds=51
     if len(a) < 3:
         return a.new_empty((0, 4, 4))
     # Keep up to four high-confidence edges per source cell before compatibility sampling.
-    order = w.argsort(descending=True, stable=True).tolist()
-    source_cells = grids(a).tolist()
-    count = {}
-    kept = []
-    for i in order:
-        cell = tuple(source_cells[i])
-        if count.get(cell, 0) < per_cell:
-            kept.append(i)
-            count[cell] = count.get(cell, 0) + 1
-    ids = torch.tensor(kept, device=a.device)
+    # Stable grouping yields a rank inside each cell. Restore the global
+    # confidence order before drawing triplets, including ties.
+    order = w.argsort(descending=True, stable=True)
+    cells = grids(a)[order].cpu().numpy()
+    _, inv = search.cells(cells, return_inverse=True)
+    inv = inv.reshape(-1)
+    by_cell = np.argsort(inv, kind="stable")
+    grouped = inv[by_cell]
+    rank = np.arange(len(inv))
+    start = np.maximum.accumulate(np.where(np.r_[True, grouped[1:] != grouped[:-1]], rank, 0))
+    kept = np.sort(by_cell[rank-start < per_cell])
+    ids = order[torch.from_numpy(kept).to(order.device)]
     x, y = a[ids], b[ids]
     da, db = torch.cdist(x, x), torch.cdist(y, y)
     compatible = (da > 5 * SCALE) & (db > 5 * SCALE) & ((da - db).abs() < 0.8 * SCALE)
@@ -388,13 +467,14 @@ def cross_grid_seeds(lgr, a, b, w, seed, *, per_cell=4, draws=4096, max_seeds=51
     ii, jj = i[ij], j[ij]
     feasible = compatible[ii] & compatible[jj]
     viable = feasible.any(1)
-    if not bool(viable.any()):
+    ids = viable.nonzero(as_tuple=True)[0]
+    if not len(ids):
         return a.new_empty((0, 4, 4))
-    ii, jj = ii[viable], jj[viable]
-    probabilities = feasible[viable].float()
+    ii, jj = ii[ids], jj[ids]
+    probabilities = feasible[ids].float()
     kk = torch.multinomial(probabilities, 1, generator=rng)[:, 0]
     triplets = torch.stack([ii, jj, kk], 1).sort(dim=1).values
-    triplets = torch.unique(triplets, dim=0)
+    triplets = _unique_triples(triplets, len(x))
     u, v = x[triplets[:, 1]] - x[triplets[:, 0]], x[triplets[:, 2]] - x[triplets[:, 0]]
     p, q = y[triplets[:, 1]] - y[triplets[:, 0]], y[triplets[:, 2]] - y[triplets[:, 0]]
     viable = (torch.cross(u, v, dim=-1).norm(dim=-1) > 10 * SCALE**2) & (

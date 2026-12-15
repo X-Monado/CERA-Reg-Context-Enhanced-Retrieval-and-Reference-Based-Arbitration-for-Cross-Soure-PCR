@@ -7,18 +7,18 @@ from .accelerate import dot_table, nearest, library, aggregate
 from cera_reg.retrieval import fused, cover_indices
 
 
-def lookup(features, source, target, ids):
+def lookup(features, source, target, ids, *, on_device=False):
     # Preserve the per-descriptor float32 reduction used in the release.
     src, dst = features[source][ids], features[target]
     if src.is_cuda and src.shape[1] == 512 and src.dtype == torch.float32 and library() is not None:
-        return dot_table(src.contiguous(), dst.contiguous())
+        return dot_table(src.contiguous(), dst.contiguous(), on_device=on_device)
     src, dst = src.cpu().numpy(), dst.cpu().numpy()
     return np.stack([(dst * q).sum(axis=-1) for q in src])
 
 
-def features(output, poses):
+def features(output, poses, context=None):
     points = [output[side + "_points_f"] for side in ("ref", "src")]
-    descriptors = [torch.nn.functional.normalize(f, dim=1) for f in fused(output)]
+    descriptors = [torch.nn.functional.normalize(f, dim=1) for f in (fused(output) if context is None else context)]
     ids = [cover_indices(p, 128).cpu().numpy() for p in points]
     global_ids = [cover_indices(p, 64).cpu().numpy() for p in points]
     # On tiny clouds the FPS helper returns native order at some budgets.
@@ -34,12 +34,16 @@ def features(output, poses):
         indices = all_queries[s]
         gi, ri = np.searchsorted(indices, global_ids[s]), np.searchsorted(indices, ids[s])
         q = xyz[s][indices]
-        dots = lookup(descriptors, s, d, indices)
+        direct = (len(q) == 128 and len(ri) == 128 and np.array_equal(ri[:64], gi)
+                  and points[s].dtype == points[d].dtype == torch.float32
+                  and points[d].is_cuda and poses.dtype == np.float32
+                  and hasattr(library(), "csr_aggregate"))
+        dots = lookup(descriptors, s, d, indices, on_device=direct)
         fast = (
             len(q) == 128
             and len(ri) == 128
             and np.array_equal(ri[:64], gi)
-            and dots.dtype == np.float32
+            and dots.dtype in (np.float32, torch.float32)
             and points[s].dtype == torch.float32
             and poses.dtype == np.float32
             and points[d].is_cuda
@@ -54,7 +58,7 @@ def features(output, poses):
         column = np.arange(len(q))
         globals_ = []
         regions = []
-        block = 2048 if fast else 512
+        block = 8192 if fast else 512
         for start in range(0, len(poses), block):
             t = poses[start : start + block]
             rot = t[:, :3, :3]

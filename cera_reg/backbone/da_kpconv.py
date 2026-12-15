@@ -40,24 +40,30 @@ class DensityAdaptiveKPConv(KPConv):
     """
 
     def forward(self, s_feats, q_points, s_points, neighbor_indices, window_scale=None):
-        s_points = torch.cat([s_points, torch.zeros_like(s_points[:1, :]) + self.inf], 0)  # (N, 3) -> (N+1, 3)
-        neighbors = index_select(s_points, neighbor_indices, dim=0)  # (N+1, 3) -> (M, H, 3)
-        neighbors = neighbors - q_points.unsqueeze(1)  # (M, H, 3)
+        neighbor_weights = None
+        if not self.training and window_scale is None and q_points.is_cuda:
+            from ..indoor.ordered import influence
+            neighbor_weights = influence(q_points, s_points, neighbor_indices,
+                                         self.kernel_points, self.sigma, self.inf)
+        if neighbor_weights is None:
+            s_points = torch.cat([s_points, torch.zeros_like(s_points[:1, :]) + self.inf], 0)  # (N, 3) -> (N+1, 3)
+            neighbors = index_select(s_points, neighbor_indices, dim=0)  # (N+1, 3) -> (M, H, 3)
+            neighbors = neighbors - q_points.unsqueeze(1)  # (M, H, 3)
 
-        # Density-adaptive window dilation (see module docstring for the proof).
-        if window_scale is not None:
-            scale = window_scale
-            if scale.dim() == 2:
-                scale = scale.squeeze(1)
-            scale = scale.view(-1, 1, 1).to(neighbors.dtype)
-            neighbors = neighbors / scale
+            # Density-adaptive window dilation (see module docstring for the proof).
+            if window_scale is not None:
+                scale = window_scale
+                if scale.dim() == 2:
+                    scale = scale.squeeze(1)
+                scale = scale.view(-1, 1, 1).to(neighbors.dtype)
+                neighbors = neighbors / scale
 
-        # Get Kernel point influences
-        neighbors = neighbors.unsqueeze(2)  # (M, H, 3) -> (M, H, 1, 3)
-        differences = neighbors - self.kernel_points  # (M, H, 1, 3) x (K, 3) -> (M, H, K, 3)
-        sq_distances = torch.sum(differences ** 2, dim=3)  # (M, H, K)
-        neighbor_weights = torch.clamp(1 - torch.sqrt(sq_distances) / self.sigma, min=0.0)  # (M, H, K)
-        neighbor_weights = torch.transpose(neighbor_weights, 1, 2)  # (M, H, K) -> (M, K, H)
+            # Get Kernel point influences
+            neighbors = neighbors.unsqueeze(2)  # (M, H, 3) -> (M, H, 1, 3)
+            differences = neighbors - self.kernel_points  # (M, H, 1, 3) x (K, 3) -> (M, H, K, 3)
+            sq_distances = torch.sum(differences ** 2, dim=3)  # (M, H, K)
+            neighbor_weights = torch.clamp(1 - torch.sqrt(sq_distances) / self.sigma, min=0.0)  # (M, H, K)
+            neighbor_weights = torch.transpose(neighbor_weights, 1, 2)  # (M, H, K) -> (M, K, H)
 
         # apply neighbor weights
         s_feats = torch.cat((s_feats, torch.zeros_like(s_feats[:1, :])), 0)  # (N, C) -> (N+1, C)

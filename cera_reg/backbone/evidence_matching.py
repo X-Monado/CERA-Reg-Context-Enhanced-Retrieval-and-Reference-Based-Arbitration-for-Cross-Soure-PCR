@@ -6,7 +6,7 @@ across arms is an experiment optimization, not a larger per-arm hypothesis beam.
 """
 import numpy as np
 import torch
-from .early_global_matching import rigid_fit, dense_matches, alignment_score
+from .early_global_matching import rigid_fit, dense_matches
 from geotransformer.modules.ops import pairwise_distance
 
 ARMS = {'reference': (False, 0.), 'retain': (True, 0.),
@@ -22,7 +22,7 @@ class EvidenceScore:
         self.row = dual / dual.max(1, keepdim=True).values.clamp(min=1e-8)
         self.col = dual / dual.max(0, keepdim=True).values.clamp(min=1e-8)
 
-    def __call__(self, transform):
+    def _components(self, transform):
         distance = torch.cdist(self.ref, self.src @ transform[:3, :3].T + transform[:3, 3])
         geometry = torch.exp(-.5 * (distance / .25) ** 2)
         a, b = geometry.max(1).values.mean(), geometry.max(0).values.mean()
@@ -30,7 +30,18 @@ class EvidenceScore:
         a = (geometry * self.row).max(1).values.mean()
         b = (geometry * self.col).max(0).values.mean()
         e = 2 * a * b / (a + b).clamp(min=1e-8)
-        return {'geometry': float(g), 'evidence': float(e)}
+        return g, e
+
+    def many(self, transforms):
+        # Keep the individual distance and reduction kernels unchanged.
+        # Copy only the scalar scores in one transfer, in the original order.
+        if not len(transforms):
+            return []
+        scores = torch.stack([v for t in transforms for v in self._components(t)])
+        return [dict(geometry=g, evidence=e) for g, e in scores.view(-1, 2).tolist()]
+
+    def __call__(self, transform):
+        return self.many((transform,))[0]
 
 
 def proposals(matcher, baseline):
@@ -39,24 +50,12 @@ def proposals(matcher, baseline):
         return [baseline]
     r, s, v, sc2 = (state[k] for k in ('r', 's', 'centrality', 'second'))
     ref, src = matcher.ref_points[r], matcher.src_points[s]
-    result, seeds = [baseline], []
-    coords=ref.cpu().numpy()
-    for seed in v.argsort(descending=True).tolist():
-        if seeds:
-            separation=np.linalg.norm(coords[seed]-coords[seeds],axis=1).min()
-            if separation < .29999 or (separation <= .30001 and any(float((ref[seed]-ref[x]).norm()) < .3 for x in seeds)):
-                continue
-        seeds.append(seed)
-        row = sc2[seed]
-        ids = row.topk(min(32, len(row))).indices
-        ids = ids[row[ids] > 0]
-        if len(ids) >= 6:
-            tf, sv = rigid_fit(src[ids], ref[ids], row[ids])
-            if sv[1] > 1e-5 and torch.isfinite(tf).all():
-                result.append(tf)
-        if len(seeds) == 12:
-            break
-    return result
+    from .seed_fits import spread, members, fit_seeds
+
+    seeds = spread(ref, v, 12, .3)
+    groups = members(sc2, seeds, 32)
+    poses, _ = fit_seeds(src, ref, sc2, seeds, groups)
+    return [baseline, *poses]
 
 
 def value(components, alpha):
@@ -80,9 +79,13 @@ def refine(output, prior, scorer):
     for _ in range(3):
         tf, sv = rigid_fit(sp, rp, w)
         keep = (rp - (sp @ tf[:3, :3].T + tf[:3, 3])).norm(dim=1) < .1
-        if keep.sum() < 6 or sv[1] < 1e-5:
+        ids = keep.nonzero(as_tuple=True)[0]
+        if len(ids) < 6 or sv[1] < 1e-5:
             break
-        rp, sp, w = rp[keep], sp[keep], w[keep]
+        # The next iteration would fit the same ordered, weighted points.
+        if len(ids) == len(rp):
+            break
+        rp, sp, w = rp[ids], sp[ids], w[ids]
     if not torch.isfinite(tf).all():
         return None, info
     result = dict(output, estimated_transform=tf, ref_corr_points=rp,

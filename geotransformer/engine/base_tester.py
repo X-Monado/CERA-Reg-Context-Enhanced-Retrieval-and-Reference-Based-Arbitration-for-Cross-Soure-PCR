@@ -6,7 +6,6 @@ import json
 import abc
 
 import torch
-import ipdb
 
 from geotransformer.utils.torch import initialize
 from geotransformer.engine.logger import Logger
@@ -82,4 +81,4 @@ class BaseTester(abc.ABC):
 
     @abc.abstractmethod
     def run(self):
-        raise NotImplemented
+        raise NotImplementedError

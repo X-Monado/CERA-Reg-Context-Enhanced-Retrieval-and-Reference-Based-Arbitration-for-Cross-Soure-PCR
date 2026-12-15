@@ -1,7 +1,10 @@
 import importlib
 
 
-ext_module = importlib.import_module('geotransformer.ext')
+try:
+    ext_module = importlib.import_module('geotransformer.ext')
+except ImportError as exc:
+    raise ImportError("Build the GeoTransformer operators with bash scripts/build.sh in the project root.") from exc
 
 
 def radius_search(q_points, s_points, q_lengths, s_lengths, radius, neighbor_limit):

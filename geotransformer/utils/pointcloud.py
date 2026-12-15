@@ -1,4 +1,4 @@
-from typing import Tuple, List, Optional, Union, Any
+from typing import Tuple, List, Optional
 
 import numpy as np
 from scipy.spatial import cKDTree

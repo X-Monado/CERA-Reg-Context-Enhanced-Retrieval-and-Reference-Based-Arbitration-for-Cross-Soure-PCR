@@ -1,9 +1,6 @@
 """Adopted CERA-Reg implementation; source mapping is in provenance/."""
 
-import numpy as np
 import torch
-import torch.nn.functional as F
-import time
 from .retrieval import KEYS, fused, retrieve, cross_state, h, registration, EvidenceScore
 from .matching import matcher_banks
 from .backbone.early_global_matching import dense_matches, rigid_fit
@@ -72,6 +69,7 @@ def predict(o, rm, sm, context=None, raw_pairs=None):
         m,
         {"gated_base": ("context_base", True, False)},
         {"base": (o["ref_feats_f"], o["src_feats_f"]), "context_base": features},
+        diagnostic=diagnostic,
     )
     base = br["gated_base"]
     scorer = EvidenceScore(m, o)
@@ -82,7 +80,8 @@ def predict(o, rm, sm, context=None, raw_pairs=None):
     if not diagnostic:
         best = base
         if state["proposals"]:
-            prior = max(state["proposals"], key=lambda t: h(scorer(t)))
+            scores = scorer.many(state["proposals"])
+            prior = state["proposals"][max(range(len(scores)), key=lambda i: h(scores[i]))]
             z, info = refine(o, prior, scorer)
             if z is not None and h(info["components"]) > 1.05 * h(scorer(base["estimated_transform"])):
                 best = z

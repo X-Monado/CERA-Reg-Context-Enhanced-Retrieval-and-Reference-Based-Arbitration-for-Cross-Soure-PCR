@@ -9,7 +9,6 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 from einops import rearrange
-from IPython import embed
 
 from geotransformer.modules.layers import build_dropout_layer
 from geotransformer.modules.transformer.output_layer import AttentionOutput

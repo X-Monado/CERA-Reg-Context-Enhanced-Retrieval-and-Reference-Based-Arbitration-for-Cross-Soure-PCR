@@ -1,6 +1,5 @@
 import warnings
 
-import torch
 import torch.nn as nn
 
 from geotransformer.modules.layers.factory import build_conv_layer, build_norm_layer, build_act_layer

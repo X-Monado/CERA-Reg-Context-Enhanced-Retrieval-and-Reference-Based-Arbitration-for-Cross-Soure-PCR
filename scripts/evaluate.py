@@ -13,7 +13,7 @@ import joblib
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from cera_reg.registration import Registration, PROFILES, DEFAULT, settings
+from cera_reg.registration import Registration, PROFILES, DEFAULT, settings, validate_pose
 from cera_reg.runtime import ROOT, save_json
 from cera_reg import __version__
 
@@ -97,7 +97,13 @@ def aggregate(group, macro):
         if good:
             errors.append(np.mean(good, axis=0))
     a, b = np.mean(errors, axis=0) if errors else (None, None)
+    # These additional means are pooled over eligible pairs, including failures.
+    # Existing error fields retain the successful-pair (or successful-scene) protocol.
     return dict(
+        all_pair_rre_deg=(
+            float(np.mean([r["metrics"]["rre_deg"] for r in eligible])) if eligible else None
+        ),
+        all_pair_rte_cm=float(np.mean([r["metrics"]["rte_cm"] for r in eligible])) if eligible else None,
         inputs=len(group),
         eligible=len(eligible),
         success=sum(int(r["metrics"]["success"]) for r in eligible),
@@ -116,10 +122,57 @@ def outdoor_runtime():
         path = ROOT / "geotransformer" / (name + ".so")
         libraries[name] = hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else None
     return dict(
-        threads=os.getenv("CERA_GRAPH_THREADS","1"),
-        disable_cuda=os.getenv("CERA_DISABLE_OUTDOOR_CUDA")=="1",
-        disable_cpu=os.getenv("CERA_DISABLE_OUTDOOR_CPU")=="1",
+        threads=os.getenv("CERA_GRAPH_THREADS", "1"),
+        disable_cuda=os.getenv("CERA_DISABLE_OUTDOOR_CUDA") == "1",
+        disable_cpu=os.getenv("CERA_DISABLE_OUTDOOR_CPU") == "1",
         libraries=libraries,
+    )
+
+
+def runtime_signature():
+    """Pin implementation, extensions and all CERA computation switches on resume."""
+    import torch
+    import open3d
+
+    files = sorted(
+        f
+        for name in ("cera_reg", "geotransformer")
+        for f in (ROOT / name).rglob("*")
+        if f.suffix in (".py", ".so", ".ply")
+    )
+    digest = hashlib.sha256()
+    for f in files + [Path(__file__).resolve()]:
+        digest.update(f.relative_to(ROOT).as_posix().encode() + b"\0")
+        digest.update(hashlib.sha256(f.read_bytes()).digest())
+    options = (
+        "CERA_GRAPH_THREADS",
+        "CERA_CPU_MEMBERS",
+        "CERA_CSR_LEGACY",
+        "CERA_DENSE_CPU",
+        "CERA_DISABLE_CPU_LOOPS",
+        "CERA_DISABLE_CUDA_SEARCH",
+        "CERA_DISABLE_ORDERED",
+        "CERA_DISABLE_OUTDOOR_CPU",
+        "CERA_DISABLE_OUTDOOR_CUDA",
+        "CERA_DISABLE_TOPK",
+        "CERA_FULL_EIGH",
+        "CERA_FULL_UPSAMPLING",
+        "CERA_GEOMETRY_CACHE_MIB",
+        "CERA_REBUILD_GEOMETRY",
+        "CERA_SERIAL_DENSE",
+        "CERA_SERIAL_HYPOTHESES",
+        "CERA_SERIAL_SEEDS",
+        "CERA_SERIAL_UPDATES",
+        "CERA_STANDARD_KPCONV",
+        "CERA_STANDARD_SINCOS",
+    )
+    switches = {k: os.getenv(k) for k in options}
+    return dict(
+        sha256=digest.hexdigest(),
+        switches=switches,
+        torch=str(torch.__version__),
+        open3d=open3d.__version__,
+        numpy=np.__version__,
     )
 
 
@@ -156,6 +209,8 @@ def main():
     if min(indices) < 0 or max(indices) >= len(entries) or len(set(indices)) != len(indices):
         p.error("Invalid pair indices")
     folder = args.output
+    if args.summarize_only and not (folder / "protocol.json").is_file():
+        p.error("No evaluation protocol found. Check the output directory.")
     folder.mkdir(parents=True, exist_ok=True)
     manifest = ROOT / "weights" / ("outdoor" if profile == "Cross3DReg" else "") / "manifest.json"
     lock = dict(
@@ -167,13 +222,14 @@ def main():
         pairs=len(entries),
         order=hashlib.sha256(json.dumps([(str(r[1]), str(r[2])) for r in entries]).encode()).hexdigest(),
     )
-    if profile.startswith("kinect_"):
-        lock["runtime"] = {key:os.getenv(key) for key in (
-            "CERA_GRAPH_THREADS","CERA_FULL_EIGH","CERA_CSR_LEGACY",
-            "CERA_DISABLE_CUDA_SEARCH","CERA_DISABLE_CPU_LOOPS","CERA_DENSE_CPU")}
+    lock["runtime"] = runtime_signature()
     if profile == "Cross3DReg":
-        lock["runtime"] = outdoor_runtime()
         lock["model"] = json.loads((ROOT / "configs/outdoor_model.json").read_text())
+    if profile == "kinect_sfm":
+        actual = {e[0]: e[3] for e in entries if e[3] in EXCLUDE}
+        if set(actual) != {10, 11, 28, 30, 31} or set(actual.values()) != EXCLUDE:
+            p.error("Unexpected SfM layout. Keep all 37 original entries in lexicographic order.")
+        lock["fixed32_excluded"] = sorted(EXCLUDE)
     path = folder / "protocol.json"
     if path.exists():
         if json.loads(path.read_text()) != lock:
@@ -191,6 +247,8 @@ def main():
             r = json.loads(path.read_text())
             if r["index"] != i or r["scene"] != scene:
                 raise ValueError(f"Wrong cached pair {i}")
+            # Derive the metrics from the stored prediction and current labels.
+            r["metrics"] = score(root, profile, scene, meta, validate_pose(r["pose"]))
         elif args.summarize_only:
             continue
         else:
@@ -208,12 +266,15 @@ def main():
     summary = dict(
         profile=profile,
         requested=len(indices),
+        processed=len(rows),
+        requested_complete=len(rows) == len(indices),
         available=len(entries),
         complete=len(rows) == len(entries),
         results=aggregate(rows, profile in MATCH),
     )
     if profile == "kinect_sfm":
-        summary["fixed32_subset"] = aggregate([r for r in rows if r["scene"] not in EXCLUDE], False)
+        subset = [r for r in rows if r["scene"] not in EXCLUDE]
+        summary["fixed32_subset"] = dict(aggregate(subset, False), complete=len(subset) == 32)
     save_json(folder / "summary.json", summary)
     print(json.dumps(summary, indent=2))
 

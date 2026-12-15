@@ -1,7 +1,6 @@
 import os
 import glob
 import numpy as np
-import torch
 from torch.utils.data import Dataset
 from .structure_features import make_structure_collate
 import open3d as o3d

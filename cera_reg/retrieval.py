@@ -1,11 +1,9 @@
 """Adopted CERA-Reg implementation; source mapping is in provenance/."""
-import numpy as np
 import torch
 import torch.nn.functional as F
-import time
-from .backbone.early_global_matching import EarlySpatialMatching, rigid_fit
-from .backbone.evidence_matching import EvidenceScore, refine, value
-from .backbone.fine_global_prior import cover_indices, fine_pool, fine_proposals, registration
+from .backbone.early_global_matching import EarlySpatialMatching
+from .backbone.evidence_matching import EvidenceScore, value
+from .backbone.fine_global_prior import cover_indices, registration
 
 
 CONFIG = dict(queries=512, expanded_topk=8, pool=1024, anchors=128,
@@ -118,36 +116,20 @@ def cross_state(output, matcher, raw):
     pool, keep = retain(raw, rank); rows = second[:, keep]
     # All retained groups share a fixed 1024-pair pool. No extra GT seed fits.
     priority = (rows*pool['weights'][None]).topk(min(CONFIG['fit_neighbors'], len(keep)), 1).values.sum(1)
-    proposals, records, seeds = [], [], []
-    refs, sources = pool['r'].tolist(), pool['s'].tolist()
-    coords = rp.cpu().numpy()
-    for seed in priority.argsort(descending=True).tolist():
-        if seeds:
-            separation=np.linalg.norm(coords[seed]-coords[seeds],axis=1).min()
-            threshold=CONFIG['seed_separation']
-            if separation < threshold-1e-5 or (separation <= threshold+1e-5 and any(
-                    float((rp[seed]-rp[x]).norm()) < threshold for x in seeds)):
-                continue
-        seeds.append(seed); row = rows[seed]
-        order = (row*pool['weights']).topk(min(CONFIG['fit_neighbors'], len(keep))).indices
-        selected, seen_r, seen_s = [], set(), set()
-        positive = (row > 0).tolist()
-        for j in order.tolist():
-            r, s = refs[j], sources[j]
-            if positive[j] and r not in seen_r and s not in seen_s:
-                selected.append(j); seen_r.add(r); seen_s.add(s)
-        valid = False
-        if len(selected) >= 6:
-            ii = torch.tensor(selected, device=rp.device)
-            tf, sv = rigid_fit(output['src_points_f'][pool['s'][ii]], output['ref_points_f'][pool['r'][ii]],
-                               row[ii]*pool['weights'][ii])
-            valid = bool(sv[1] > 1e-5 and torch.isfinite(tf).all())
-            if valid:
-                proposals.append(tf)
-        records.append(dict(anchor=int(ids[seed]), members=len(selected), valid=valid,
-                            pool_member_indices=selected))
-        if len(seeds) >= CONFIG['seeds']:
-            break
+    from .backbone.seed_fits import spread, members, fit_seeds
+
+    seeds = spread(rp, priority, CONFIG['seeds'], CONFIG['seed_separation'])
+    pair_ids = pool['r'], pool['s']
+    groups = members(rows, seeds, CONFIG['fit_neighbors'], pair_ids, rows * pool['weights'])
+    proposals, valid = fit_seeds(output['src_points_f'][pool['s']], output['ref_points_f'][pool['r']],
+                                 rows, seeds, groups, pool['weights'])
+    anchors = ids[seeds].tolist()
+    records = [dict(anchor=i, members=len(g), valid=ok, pool_member_indices=g)
+               for i, g, ok in zip(anchors, groups, valid)]
     return dict(pool=pool, proposals=proposals, fit_records=records, anchor_count=len(ids),
                 support_max=float(support.max()), support_median=float(support.median()))
 
+
+
+# The reference and matching modules use the same primitives.
+__all__ = ["EarlySpatialMatching", "EvidenceScore", "registration", "cover_indices", "CONFIG", "KEYS", "h", "fused", "retrieve", "retain", "fine_state", "anchor_indices", "cross_state"]
