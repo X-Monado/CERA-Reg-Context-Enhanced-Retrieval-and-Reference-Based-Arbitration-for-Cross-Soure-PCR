@@ -1,0 +1,7 @@
+{
+  "Cross3DReg": {"voxel_m": 0.025, "limit": 30000, "neighbors": [116,27,32,32]},
+  "kinect_lidar": {"voxel_m": 0.030, "limit": 30000, "mode": "full"},
+  "kinect_sfm": {"voxel_m": 0.025, "limit": 30000, "mode": "full"},
+  "3DMatch": {"voxel_m": null, "mode": "full"},
+  "3DLoMatch": {"voxel_m": null, "mode": "full"}
+}

@@ -1,0 +1,105 @@
+{
+  "seed": 7351,
+  "backbone": {
+    "num_stages": 4,
+    "init_voxel_size": 0.025,
+    "kernel_size": 15,
+    "base_radius": 2.5,
+    "base_sigma": 2.0,
+    "init_radius": 0.0625,
+    "init_sigma": 0.05,
+    "group_norm": 32,
+    "input_dim": 1,
+    "init_dim": 64,
+    "output_dim": 256
+  },
+  "dre": {
+    "use_mdb": true,
+    "use_film": true,
+    "film_hidden_dim": 32,
+    "propagate_density": false,
+    "robust_density": false,
+    "use_da_window": false,
+    "da_alpha_max": 4.0,
+    "da_alpha_gate": 1.1
+  },
+  "structure": {
+    "enabled": false,
+    "levels": [
+      0,
+      1
+    ],
+    "scales": [
+      1.0,
+      2.0,
+      4.0
+    ],
+    "neighbor_limit": 32,
+    "hidden_dim": 32,
+    "chunk_size": 1024,
+    "density_weighting": false,
+    "reliability_gate": true
+  },
+  "model": {
+    "ground_truth_matching_radius": 0.05,
+    "num_points_in_patch": 64,
+    "num_sinkhorn_iterations": 100,
+    "registration_backend": "lgr",
+    "skip_training_registration": true
+  },
+  "fine_matching": {
+    "topk": 3
+  },
+  "coarse_matching": {
+    "num_targets": 128,
+    "overlap_threshold": 0.1,
+    "num_correspondences": 256,
+    "dual_normalization": true
+  },
+  "geotransformer": {
+    "input_dim": 1024,
+    "hidden_dim": 256,
+    "output_dim": 256,
+    "num_heads": 4,
+    "blocks": [
+      "self",
+      "cross",
+      "self",
+      "cross",
+      "self",
+      "cross"
+    ],
+    "sigma_d": 0.2,
+    "sigma_a": 15,
+    "angle_k": 3,
+    "reduction_a": "max"
+  },
+  "otm_matching": {
+    "topk": 3,
+    "acceptance_radius": 0.1,
+    "confidence_threshold": 0.05,
+    "correspondence_threshold": 3,
+    "correspondence_limit": null,
+    "num_refinement_steps": 5,
+    "sc_topk": 6,
+    "sc2_topk": 6,
+    "sc_threshold": 0.5,
+    "use_joint_spectral_filter": true,
+    "spectral_sigma": 0.1,
+    "spectral_feature_weight": 0.5,
+    "spectral_iterations": 50,
+    "spectral_threshold": 0.25,
+    "use_multi_hypothesis": true,
+    "num_hypotheses": 8,
+    "subset_ratio": 0.7,
+    "chamfer_radius": 0.1,
+    "hypothesis_semantic_weight": 0.3
+  },
+  "loss": {
+    "weight_consistency_loss": 0.1,
+    "consistency_prob": 0.5
+  },
+  "train": {
+    "density_min_points": 512
+  }
+}
