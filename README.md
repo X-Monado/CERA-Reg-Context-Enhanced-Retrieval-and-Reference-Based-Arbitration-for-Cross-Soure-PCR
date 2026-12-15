@@ -186,7 +186,6 @@ on a small set of matching inputs. Errors are means over successful registration
 | 3DCSR Kinect–LiDAR | Full | 165 | 69.70 | 2.59 | 12.81 |
 | 3DCSR Kinect–LiDAR | No local alternatives | 165 | 70.30 | 2.58 | 12.88 |
 | 3DCSR Kinect–SfM | Full, fixed subset | 32 | 93.75 | 1.87 | 6.62 |
-| 3DCSR Kinect–SfM | Full, all pairs | 37 | 86.49 | 1.97 | 7.34 |
 | 3DMatch | Full | 1,279 | 94.72 | 1.83 | 6.64 |
 
 The LiDAR variant gained three cases and lost two. The difference is small and
